@@ -46,8 +46,11 @@ foreach ($t in $Targets) {
             continue
         }
         if ($Apply) {
-            if (-not (Test-Path $destRoot)) {
+            if (-not (Test-Path -LiteralPath $destRoot)) {
                 New-Item -ItemType Directory -Path $destRoot -Force | Out-Null
+            }
+            if (Test-Path -LiteralPath $dst) {
+                Remove-Item -LiteralPath $dst -Recurse -Force
             }
             Copy-Item -Path $src -Destination $dst -Recurse -Force
             Write-Host "  [OK] Installed $sk -> $dst" -ForegroundColor Green
