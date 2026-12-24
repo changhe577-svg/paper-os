@@ -1,6 +1,6 @@
 # 端到端实跑样例（Stage 1 → Stage 6 全链路演示）
 
-> 以下演示展示 `paper-zero-to-one` 如何在**单轮低上下文预算**下，通过 3 个零依赖脚本与阶段契约把一篇论文从原始选题、CSV 数据一直推进到零格式破坏的 `.docx` 可提交终稿。
+> 以下演示展示 `paper-os` 如何在**单轮低上下文预算**下，通过 3 个零依赖脚本与阶段契约把一篇论文从原始选题、CSV 数据一直推进到零格式破坏的 `.docx` 可提交终稿。
 
 ---
 
@@ -8,7 +8,7 @@
 
 执行：
 ```bash
-python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
 ```
 摘要输出（已核验条目自动生成规范 GB/T 7714-2015，未匹配 DOI 自动标记 `[待核验]` 并返回退出码 `2`）：
 ```text
@@ -22,7 +22,7 @@ python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-
 
 当实验数据包含中文表头且某实验组样本量偏小（`n = 6 < 10`）时，先剖析再画图：
 ```bash
-python skills/paper-zero-to-one/scripts/profile_data.py coldchain_exp.csv --group 分组 --out paper_workspace/03_figures/data_profile.json
+python skills/paper-os/scripts/profile_data.py coldchain_exp.csv --group 分组 --out paper_workspace/03_figures/data_profile.json
 ```
 紧凑摘要输出（完整相关矩阵与分位数已落盘 JSON，不污染对话上下文）：
 ```text
@@ -58,8 +58,8 @@ python skills/paper-zero-to-one/scripts/profile_data.py coldchain_exp.csv --grou
 ## 4. Stage 6：OOXML 零格式破坏双验收与引用审计（`docx_audit.py` + `verify_refs.py`）
 
 ```bash
-python skills/paper-zero-to-one/scripts/docx_audit.py verify orig.docx final.docx --before before_audit.json --allowed-paragraphs 2-3
-python skills/paper-zero-to-one/scripts/verify_refs.py audit-docx final.docx
+python skills/paper-os/scripts/docx_audit.py verify orig.docx final.docx --before before_audit.json --allowed-paragraphs 2-3
+python skills/paper-os/scripts/verify_refs.py audit-docx final.docx
 ```
 
 **验收通过输出（均返回退出码 `0`）**：

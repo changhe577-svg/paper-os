@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-paper-zero-to-one 全仓一致性与低上下文预算硬门禁校验器（纯标准库）。
+paper-os 全仓一致性与低上下文预算硬门禁校验器（纯标准库）。
 
 校验项：
-1. skills/paper-zero-to-one/SKILL.md YAML Frontmatter、版本号与行数硬上限（≤ 120 行）；
+1. skills/paper-os/SKILL.md YAML Frontmatter、版本号与行数硬上限（≤ 120 行）；
 2. 6 份阶段参考手册完整存在，且每份严格满足低上下文行数硬上限（≤ 160 行）；
 3. 3 个零依赖 Python 脚本全部存在且可 py_compile 语法编译；
 4. 4 份多端插件清单（Claude / Codex / Cursor）JSON 合法、版本号一致、引用路径有效；
@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = ROOT / "skills" / "paper-zero-to-one"
+SKILL_DIR = ROOT / "skills" / "paper-os"
 SKILL_MD = SKILL_DIR / "SKILL.md"
 
 MAX_SKILL_LINES = 120
@@ -67,10 +67,10 @@ def check_skill_frontmatter_and_budget() -> str:
 
     m = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not m:
-        fail("skills/paper-zero-to-one/SKILL.md 缺少合法 YAML Frontmatter")
+        fail("skills/paper-os/SKILL.md 缺少合法 YAML Frontmatter")
     fm = m.group(1)
-    if not re.search(r"(?m)^name:\s*paper-zero-to-one\s*$", fm):
-        fail("SKILL.md Frontmatter 的 name 必须为 paper-zero-to-one")
+    if not re.search(r"(?m)^name:\s*paper-os\s*$", fm):
+        fail("SKILL.md Frontmatter 的 name 必须为 paper-os")
     if not re.search(r"(?m)^description:\s*\S+", fm):
         fail("SKILL.md Frontmatter 缺少 description")
     if not re.search(r"(?m)^license:\s*MIT\s*$", fm):
@@ -85,8 +85,8 @@ def check_skill_frontmatter_and_budget() -> str:
 
 def check_single_skill_focus() -> None:
     skill_dirs = sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir())
-    if skill_dirs != ["paper-zero-to-one"]:
-        fail(f"仓库应聚焦单品 paper-zero-to-one，当前 skills/ 包含: {skill_dirs}")
+    if skill_dirs != ["paper-os"]:
+        fail(f"仓库应聚焦单品 paper-os，当前 skills/ 包含: {skill_dirs}")
     print("[OK] skills/ 目录单品聚焦校验通过")
 
 
@@ -137,7 +137,7 @@ def check_plugin_manifests(expected_version: str) -> None:
     ]
     for pf in plugin_files:
         data = json.loads(read_utf8(pf))
-        if data.get("name") != "paper-zero-to-one":
+        if data.get("name") != "paper-os":
             fail(f"{pf.relative_to(ROOT)} 的 name 不匹配")
         if data.get("version") != expected_version:
             fail(f"{pf.relative_to(ROOT)} 版本号 {data.get('version')} != {expected_version}")

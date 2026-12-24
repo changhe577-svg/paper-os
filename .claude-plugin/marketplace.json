@@ -1,21 +1,21 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-  "name": "paper-zero-to-one",
+  "name": "paper-os",
   "owner": {
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
   },
-  "description": "Paper Zero-to-One — All-in-one Chinese/bilingual academic paper Agent Skill with low-context state machine and 3 zero-dependency Python verification tools.",
+  "description": "Paper OS — All-in-one Chinese/bilingual academic paper Agent Skill (0 to 1) with low-context state machine and 3 zero-dependency Python verification tools.",
   "plugins": [
     {
-      "name": "paper-zero-to-one",
+      "name": "paper-os",
       "source": "./",
       "description": "Write an academic paper from 0 to 1 with strict low-context budget: topic & verified citations, anti-defensive outline, data profiling & publication figures, sectioned drafting, 3-role blind review, 18-pattern academic de-AI, zero-format-loss .docx patching, and defense kit.",
       "version": "3.0.0",
       "license": "MIT",
       "strict": false,
       "skills": [
-        "./skills/paper-zero-to-one"
+        "./skills/paper-os"
       ],
       "keywords": [
         "academic-paper",

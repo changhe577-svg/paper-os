@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/hero-banner.jpg" alt="Paper Zero-to-One — 论文从 0 到 1 全流程一体化 Agent Skill" width="100%">
+<img src="./assets/hero-banner.jpg" alt="Paper OS — 论文从 0 到 1 全流程一体化 Agent Skill" width="100%">
 
 <p>
   <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
@@ -25,11 +25,11 @@
 
 ---
 
-## 为什么做 Paper Zero-to-One
+## 为什么做 Paper OS
 
 写一篇真正能交稿、能经得起盲审与答辩的论文，最折磨人的从来不是“缺提示词”，而是**工具碎片化与上下文灾难**：
 
-| 常见痛点 | 传统做法 / 散装 Skill | Paper Zero-to-One（本项目） |
+| 常见痛点 | 传统做法 / 散装 Skill | Paper OS（本项目） |
 | :--- | :--- | :--- |
 | **工具东拼西凑** | 查文献、画图、写正文、审稿、去 AI 味、排 Word 各自一套风格，前后脱节 | **单一入口、6 阶段无缝衔接**，支持从 0 起步或**任意阶段中途切入** |
 | **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` ≤ 120 行 + 单阶段互斥加载 + `state.json` 跨窗续跑 + 脚本摘要回传，**单轮稳定 4k–12k Token** |
@@ -49,12 +49,12 @@
 
 | 阶段 | 你什么时候切入这里 | 互斥加载参考手册 | 零依赖 Python 脚本 | 阶段产出 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Stage 1 · 选题与文献** | 还没定题、写开题、查真文献、核对 DOI / GB/T 7714 | [01-research-and-citations.md](./skills/paper-zero-to-one/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `01_topic_and_refs.md` |
-| **Stage 2 · 大纲与论证** | 列三级大纲、重构故事线、消除“实验流水账/防御性写作” | [02-outline-and-argument.md](./skills/paper-zero-to-one/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
-| **Stage 3 · 数据与图表** | 给 CSV 选图画出版级统计图、画技术路线图、做标准三线表 | [03-figures-and-tables.md](./skills/paper-zero-to-one/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-zero-to-one/scripts/profile_data.py) | `03_figures/` + 绘图脚本与三线表 |
-| **Stage 4 · 分章撰写** | 写引言/文献综述/方法/实证/讨论/结论与中英双语摘要 | [04-drafting-and-voice.md](./skills/paper-zero-to-one/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
-| **Stage 5 · 盲审与去AI** | 三视角模拟盲审（含魔鬼代言人）、降 AIGC、18 类分层去 AI 味 | [05-review-and-de-ai.md](./skills/paper-zero-to-one/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) | `05_review_report.md` + 精修稿 |
-| **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-zero-to-one/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
+| **Stage 1 · 选题与文献** | 还没定题、写开题、查真文献、核对 DOI / GB/T 7714 | [01-research-and-citations.md](./skills/paper-os/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `01_topic_and_refs.md` |
+| **Stage 2 · 大纲与论证** | 列三级大纲、重构故事线、消除“实验流水账/防御性写作” | [02-outline-and-argument.md](./skills/paper-os/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
+| **Stage 3 · 数据与图表** | 给 CSV 选图画出版级统计图、画技术路线图、做标准三线表 | [03-figures-and-tables.md](./skills/paper-os/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-os/scripts/profile_data.py) | `03_figures/` + 绘图脚本与三线表 |
+| **Stage 4 · 分章撰写** | 写引言/文献综述/方法/实证/讨论/结论与中英双语摘要 | [04-drafting-and-voice.md](./skills/paper-os/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
+| **Stage 5 · 盲审与去AI** | 三视角模拟盲审（含魔鬼代言人）、降 AIGC、18 类分层去 AI 味 | [05-review-and-de-ai.md](./skills/paper-os/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `05_review_report.md` + 精修稿 |
+| **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
 
 > 完整 0→1 实跑样例（含三大脚本真实终端输出与改前/改后对比）见 [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md)。
 
@@ -64,8 +64,8 @@
 
 长论文任务最容易掉进“上下文膨胀 → 费用飙升 → 模型前忘后乱”的陷阱。本项目将低上下文预算做成**由 CI 自动守护的架构红线**：
 
-1. **静态指令极限瘦身**：主控 [SKILL.md](./skills/paper-zero-to-one/SKILL.md) 严控 **≤ 120 行（当前 78 行）**，6 份 `references/01..06` 每份严控 **≤ 160 行**，每次只加载当前阶段 1 份手册（由 `scripts/validate_repo.py` 自动校验行数上限）。
-2. **外置状态机 + 跨会话断点续跑**：所有中间产物强制落盘到 `paper_workspace/`，由不足 800 Token 的 `state.json` 维护全局状态；每过一个大阶段即可 `/compact` 或新开干净对话说一句“继续 `paper-zero-to-one`”零包袱接力。
+1. **静态指令极限瘦身**：主控 [SKILL.md](./skills/paper-os/SKILL.md) 严控 **≤ 120 行（当前 66 行）**，6 份 `references/01..06` 每份严控 **≤ 160 行**，每次只加载当前阶段 1 份手册（由 `scripts/validate_repo.py` 自动校验行数上限）。
+2. **外置状态机 + 跨会话断点续跑**：所有中间产物强制落盘到 `paper_workspace/`，由不足 800 Token 的 `state.json` 维护全局状态；每过一个大阶段即可 `/compact` 或新开干净对话说一句“继续 `paper-os`”零包袱接力。
 3. **分章切片 + 独立沙箱盲审**：写正文按单章加载（本章提纲 + 上章 200 字衔接摘要 + 本章引用），不把前文万字草稿全塞回输入；模拟盲审与去 AI 味在独立上下文执行。
 4. **脚本计算下沉 + 摘要回传**：CSV 统计、文献 API 查询与 OOXML XML 解析全部在本地 Python 消化，终端只输出 ≤ 40 行紧凑摘要，完整明细走 `--out *.json` 落盘。
 
@@ -77,16 +77,16 @@
 
 ```bash
 # 1. 文献真伪核验 & GB/T 7714 / APA 7 格式化 & .docx 离线引用审计
-python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
-python skills/paper-zero-to-one/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
 # 2. CSV/TSV 数据剖析（自动兼容 UTF-8 / GBK）+ 小样本与错误图型主动拦截
-python skills/paper-zero-to-one/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+python skills/paper-os/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
 
 # 3. Word（.docx）OOXML 体检、图表编号核查、AI 痕迹扫描与结构/数字守恒双验收
-python skills/paper-zero-to-one/scripts/docx_audit.py inspect thesis.docx
-python skills/paper-zero-to-one/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
-python skills/paper-zero-to-one/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+python skills/paper-os/scripts/docx_audit.py inspect thesis.docx
+python skills/paper-os/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
+python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
 ```
 
 ---
@@ -103,7 +103,7 @@ npx skills add changhe577-svg/personal-agent-skills
 
 ```text
 /plugin marketplace add changhe577-svg/personal-agent-skills
-/plugin install paper-zero-to-one@paper-zero-to-one
+/plugin install paper-os@paper-os
 ```
 
 ### 方式三：直接发给你的 AI Agent 安装
@@ -165,7 +165,7 @@ bash ./scripts/install.sh --target=claude --apply  # 确认安装
 │   ├── test_docx_audit.py                           # docx_audit.py + 图表编号 + stdlib 改写测试
 │   ├── test_profile_data.py                         # profile_data.py 中文编码/统计/拦截测试
 │   └── test_verify_refs.py                          # verify_refs.py 离线审计 + Mock API 核验测试
-└── skills/paper-zero-to-one/
+└── skills/paper-os/
     ├── SKILL.md                                     # 极简总控路由协议（≤ 120 行）
     ├── references/
     │   ├── 01-research-and-citations.md             # Stage 1: 选题聚焦、FINER、文献与国标

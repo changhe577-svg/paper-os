@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-paper-zero-to-one 脚本 profile_data.py 单元测试（纯标准库）。
+paper-os 脚本 profile_data.py 单元测试（纯标准库）。
 覆盖：UTF-8-BOM 与 GB18030 中文 CSV 读取、描述统计/异常值/相关性、小样本拦截、高分类数告警与 --out 落盘。
 """
 
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROFILE_PY = ROOT / "skills" / "paper-zero-to-one" / "scripts" / "profile_data.py"
+PROFILE_PY = ROOT / "skills" / "paper-os" / "scripts" / "profile_data.py"
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:

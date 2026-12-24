@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-paper-zero-to-one 核心脚本 docx_audit.py 与 06-docx-and-defense.md 纯标准库原地改写回归测试集。
+paper-os 核心脚本 docx_audit.py 与 06-docx-and-defense.md 纯标准库原地改写回归测试集。
 仅使用 Python 3 标准库（unittest / zipfile / tempfile），零第三方依赖。
 """
 
@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = ROOT / "skills" / "paper-zero-to-one"
+SKILL_DIR = ROOT / "skills" / "paper-os"
 AUDIT_PY = SKILL_DIR / "scripts" / "docx_audit.py"
 OOXML_DOC = SKILL_DIR / "references" / "06-docx-and-defense.md"
 

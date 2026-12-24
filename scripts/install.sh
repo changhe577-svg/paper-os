@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Safe installer for paper-zero-to-one Skill (macOS / Linux)
+# Safe installer for paper-os Skill (macOS / Linux)
 # Runs in dry-run preview mode by default; pass --apply to copy files.
 
 APPLY=false
@@ -20,7 +20,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)/skills"
-SKILLS=("paper-zero-to-one")
+SKILLS=("paper-os")
 
 get_dest() {
   case "$1" in
@@ -38,7 +38,7 @@ else
   TARGETS=("$TARGET")
 fi
 
-echo "=== Paper Zero-to-One Skill Installer ==="
+echo "=== Paper OS Skill Installer ==="
 if [ "$APPLY" = true ]; then
   echo "Mode: APPLY (copying files)"
 else

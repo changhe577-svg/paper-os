@@ -1,5 +1,5 @@
 {
-  "name": "paper-zero-to-one",
+  "name": "paper-os",
   "description": "End-to-end Chinese/bilingual academic paper workflow skill (0 to 1): topic scoping, real DOI/reference verification (GB/T 7714 & APA 7), anti-defensive outlining, data profiling & publication figures, sectioned drafting, 3-role peer review, 18-pattern academic de-AI polishing, OOXML zero-format-loss .docx patching, and defense prep.",
   "version": "3.0.0",
   "author": {
@@ -23,6 +23,6 @@
     "agent-skill"
   ],
   "skills": [
-    "./skills/paper-zero-to-one"
+    "./skills/paper-os"
   ]
 }

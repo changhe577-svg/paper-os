@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/hero-banner.jpg" alt="Paper Zero-to-One — All-in-One Chinese & Bilingual Academic Paper Agent Skill" width="100%">
+<img src="./assets/hero-banner.jpg" alt="Paper OS — All-in-One Chinese & Bilingual Academic Paper Agent Skill" width="100%">
 
 <p>
   <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
@@ -33,20 +33,20 @@
 
 | Stage | Entry Signal | Mutually Exclusive Reference | Zero-Dependency Script | Artifact |
 | :--- | :--- | :--- | :--- | :--- |
-| **Stage 1 · Topic & Citations** | Scoping, proposal, DOI verification, GB/T 7714 / APA 7 | [01-research-and-citations.md](./skills/paper-zero-to-one/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `01_topic_and_refs.md` |
-| **Stage 2 · Outline & Narrative** | Structure, CER argument chain, anti-defensive story | [02-outline-and-argument.md](./skills/paper-zero-to-one/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
-| **Stage 3 · Data & Figures** | CSV profiling, chart selection & pitfall blocking, diagrams, three-line tables | [03-figures-and-tables.md](./skills/paper-zero-to-one/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-zero-to-one/scripts/profile_data.py) | `03_figures/` |
-| **Stage 4 · Sectioned Drafting** | Chapter-by-chapter writing, voice calibration, bilingual abstract | [04-drafting-and-voice.md](./skills/paper-zero-to-one/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
-| **Stage 5 · Blind Review & De-AI** | 3-role peer review (incl. Devil's Advocate), 18-pattern scholarly de-AI | [05-review-and-de-ai.md](./skills/paper-zero-to-one/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) | `05_review_report.md` |
-| **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-zero-to-one/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `final.docx` + defense kit |
+| **Stage 1 · Topic & Citations** | Scoping, proposal, DOI verification, GB/T 7714 / APA 7 | [01-research-and-citations.md](./skills/paper-os/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `01_topic_and_refs.md` |
+| **Stage 2 · Outline & Narrative** | Structure, CER argument chain, anti-defensive story | [02-outline-and-argument.md](./skills/paper-os/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
+| **Stage 3 · Data & Figures** | CSV profiling, chart selection & pitfall blocking, diagrams, three-line tables | [03-figures-and-tables.md](./skills/paper-os/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-os/scripts/profile_data.py) | `03_figures/` |
+| **Stage 4 · Sectioned Drafting** | Chapter-by-chapter writing, voice calibration, bilingual abstract | [04-drafting-and-voice.md](./skills/paper-os/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
+| **Stage 5 · Blind Review & De-AI** | 3-role peer review (incl. Devil's Advocate), 18-pattern scholarly de-AI | [05-review-and-de-ai.md](./skills/paper-os/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `05_review_report.md` |
+| **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `final.docx` + defense kit |
 
 ---
 
 ## Low-Context Architecture (CI-Enforced Budget)
 
-Long paper workflows often collapse once context snowballs past 80k–150k tokens. `paper-zero-to-one` enforces a 4-layer anti-bloat design:
+Long paper workflows often collapse once context snowballs past 80k–150k tokens. `paper-os` enforces a 4-layer anti-bloat design:
 
-1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-zero-to-one/SKILL.md) stays **≤ 120 lines** (78 lines); each stage reference (`01..06`) stays **≤ 160 lines** and loads **mutually exclusively**.
+1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-os/SKILL.md) stays **≤ 120 lines** (66 lines); each stage reference (`01..06`) stays **≤ 160 lines** and loads **mutually exclusively**.
 2. **External State Machine (`paper_workspace/state.json`)**: Under 800 tokens; records stage, RQs, chapter status, and unresolved placeholders so you can `/compact` or open a fresh session at any stage boundary without carrying prior chat bloat.
 3. **Chapter-Sliced Drafting & Isolated Review**: Drafts load only the current chapter outline, a 200-word handoff summary from the prior chapter, and chapter-local citations; blind review and de-AI run in clean contexts.
 4. **Compact-First Local Scripts**: Heavy CSV math, citation API lookups, and OOXML inspection execute locally in Python, printing concise summaries (≤ 40 lines) while writing full JSON details via `--out`.
@@ -59,16 +59,16 @@ All tools use **Python 3 standard library only** (no `python-docx`, `pandas`, or
 
 ```bash
 # 1. Verify DOIs via Crossref / search titles via OpenAlex / offline .docx citation consistency audit
-python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
-python skills/paper-zero-to-one/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
+python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
 # 2. Profile CSV/TSV datasets (UTF-8 / BOM / GB18030) & block common scientific plotting pitfalls
-python skills/paper-zero-to-one/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+python skills/paper-os/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
 
 # 3. Inspect .docx OOXML structure, audit Figure/Table numbering, scan AI tells, and verify zero-loss + exact number conservation
-python skills/paper-zero-to-one/scripts/docx_audit.py inspect thesis.docx
-python skills/paper-zero-to-one/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
-python skills/paper-zero-to-one/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+python skills/paper-os/scripts/docx_audit.py inspect thesis.docx
+python skills/paper-os/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
+python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
 ```
 
 ---
@@ -81,7 +81,7 @@ npx skills add changhe577-svg/personal-agent-skills
 
 # Option 2: Claude Code Plugin Marketplace
 # /plugin marketplace add changhe577-svg/personal-agent-skills
-# /plugin install paper-zero-to-one@paper-zero-to-one
+# /plugin install paper-os@paper-os
 ```
 
 - **Windows / macOS / Linux safe scripts** (dry-run by default): `.\scripts\install.ps1 -Target antigravity -Apply` or `bash ./scripts/install.sh --target=claude --apply`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-paper-zero-to-one 脚本 verify_refs.py 单元测试（纯标准库，100% 离线可复现）。
+paper-os 脚本 verify_refs.py 单元测试（纯标准库，100% 离线可复现）。
 覆盖：本地 Mock Crossref/OpenAlex API 真伪核验、GB/T 7714-2015 & APA 7 & BibTeX 格式化、
 以及离线 .docx 正文 [1] 引用与文末参考文献一致性审计。
 """
@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERIFY_PY = ROOT / "skills" / "paper-zero-to-one" / "scripts" / "verify_refs.py"
+VERIFY_PY = ROOT / "skills" / "paper-os" / "scripts" / "verify_refs.py"
 
 W_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 DOC_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
