@@ -1,132 +1,96 @@
 <div align="center">
 
-<img src="./assets/banner.svg" alt="Zero-Format-Loss DOCX — Surgical OOXML .docx Editing & Layered Chinese/Academic De-AI Writing Skill" width="100%">
+<img src="./assets/hero-banner.jpg" alt="Paper Zero-to-One — All-in-One Chinese & Bilingual Academic Paper Agent Skill" width="100%">
 
 <p>
   <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.0.0-0ea5e9?style=flat-square" alt="Version 2.0.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.0-0ea5e9?style=flat-square" alt="Version 3.0.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/python-stdlib_only-6366f1?style=flat-square" alt="Python Stdlib Only">
-  <img src="https://img.shields.io/badge/works_with-Claude_Code_%7C_Codex_%7C_Cursor_%7C_Antigravity-1e293b?style=flat-square" alt="Compatible Agents">
+  <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
+  <img src="https://img.shields.io/badge/python-stdlib_only-334155?style=flat-square" alt="Python Stdlib Only">
 </p>
 
 <p>
   <a href="./README.md">简体中文</a> · <strong>English</strong> &nbsp;|&nbsp;
   <a href="#quick-install">Quick Install</a> ·
-  <a href="#before--after">Before &amp; After</a> ·
-  <a href="#why-this-skill">Why This Skill</a> ·
-  <a href="#zero-dependency-audit-cli">Audit CLI</a> ·
-  <a href="./examples/before-after.md">Examples</a>
+  <a href="#6-stage-lifecycle">6-Stage Lifecycle</a> ·
+  <a href="#low-context-architecture">Low-Context Architecture</a> ·
+  <a href="#three-zero-dependency-scripts">Stdlib Scripts</a> ·
+  <a href="./examples/end-to-end-walkthrough.md">Walkthrough</a>
 </p>
 
 </div>
 
-> **An Agent Skill purpose-built for Chinese academic & professional Word (`.docx`) documents**: strips mechanical AI tells and translationese via **18 layered patterns + 3 register profiles**, edits paragraphs **in-place at the OOXML run level** without breaking templates, and ships a **zero-dependency Python audit/verification CLI** that guards document structure and enforces **zero fabricated numbers**.
+> **One unified Agent Skill for writing Chinese & bilingual academic papers from 0 to 1**: combines **topic scoping & real DOI/reference verification (GB/T 7714 & APA 7) → anti-defensive outlining → data profiling & publication figures/three-line tables → sectioned drafting → 3-role blind review & 18-pattern academic de-AI polishing → zero-format-loss OOXML `.docx` patching & defense prep** inside a **low-context external state machine** backed by **3 zero-dependency Python scripts**.
 
 ---
 
-## Before & After
+## 6-Stage Lifecycle (Start at 0 or Jump In Anywhere)
 
 <p align="center">
-  <img src="./assets/before-after.svg" alt="Before and After comparison showing de-AI rewriting with OOXML format preservation and number conservation" width="100%">
+  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
 </p>
 
-See [examples/before-after.md](./examples/before-after.md) for additional Chinese academic, lab report, zero-fabrication boundary, and keep-untouched cases along with real CLI outputs.
+| Stage | Entry Signal | Mutually Exclusive Reference | Zero-Dependency Script | Artifact |
+| :--- | :--- | :--- | :--- | :--- |
+| **Stage 1 · Topic & Citations** | Scoping, proposal, DOI verification, GB/T 7714 / APA 7 | [01-research-and-citations.md](./skills/paper-zero-to-one/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `01_topic_and_refs.md` |
+| **Stage 2 · Outline & Narrative** | Structure, CER argument chain, anti-defensive story | [02-outline-and-argument.md](./skills/paper-zero-to-one/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
+| **Stage 3 · Data & Figures** | CSV profiling, chart selection & pitfall blocking, diagrams, three-line tables | [03-figures-and-tables.md](./skills/paper-zero-to-one/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-zero-to-one/scripts/profile_data.py) | `03_figures/` |
+| **Stage 4 · Sectioned Drafting** | Chapter-by-chapter writing, voice calibration, bilingual abstract | [04-drafting-and-voice.md](./skills/paper-zero-to-one/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
+| **Stage 5 · Blind Review & De-AI** | 3-role peer review (incl. Devil's Advocate), 18-pattern scholarly de-AI | [05-review-and-de-ai.md](./skills/paper-zero-to-one/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) | `05_review_report.md` |
+| **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-zero-to-one/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `final.docx` + defense kit |
 
 ---
 
-## Why This Skill
+## Low-Context Architecture (CI-Enforced Budget)
 
-Most popular humanizer skills target English blog posts or plain Markdown. Running them on real Chinese theses or formatted `.docx` reports usually triggers three failure modes: **broken Word layouts, casualized academic voice, and hallucinated statistics inserted to sound "specific."**
+Long paper workflows often collapse once context snowballs past 80k–150k tokens. `paper-zero-to-one` enforces a 4-layer anti-bloat design:
 
-| Dimension | Generic Plain-Text Humanizers | Zero-Format-Loss DOCX |
-| :--- | :--- | :--- |
-| **Word Template Integrity** | Often round-trips via Markdown/Pandoc, breaking cover pages, section breaks, headers, footers, and tables | **In-place OOXML run-level editing** preserving images, equations, field codes, footnotes, and run styling; includes a pure-stdlib fallback when `python-docx` is absent |
-| **Fact & Number Safety** | Frequently invents concrete metrics or examples to replace vague prose | **Strict information conservation + automated number diffing**: lifts existing numbers forward, flags missing evidence as `[材料稀薄]`, and fails verification on any dropped or invented number |
-| **Scholarly Register** | Strips valid hedging and passive voice or injects conversational punchlines | **3-register routing (Academic / Lab Report / Business Proposal) + anti-over-editing guardrails** preserving calibrated hedging, technical terms, and direct quotes |
-| **Chinese Academic Tells** | Focuses on English buzzwords while missing Chinese structural templates | **5 dimensions, 18 Chinese/academic patterns**: theory-first openers, boilerplate closers, strawman contrasts, copula avoidance, 5 empirical translationese structures, and dirty Markdown residue |
-| **Verification** | Subjective "done" claim with no checks | **Zero-dependency Python CLI** (`inspect` / `scan` / `verify`) exiting `0` on full pass and `2` on structural, hygiene, or number-conservation violations |
+1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-zero-to-one/SKILL.md) stays **≤ 120 lines** (78 lines); each stage reference (`01..06`) stays **≤ 160 lines** and loads **mutually exclusively**.
+2. **External State Machine (`paper_workspace/state.json`)**: Under 800 tokens; records stage, RQs, chapter status, and unresolved placeholders so you can `/compact` or open a fresh session at any stage boundary without carrying prior chat bloat.
+3. **Chapter-Sliced Drafting & Isolated Review**: Drafts load only the current chapter outline, a 200-word handoff summary from the prior chapter, and chapter-local citations; blind review and de-AI run in clean contexts.
+4. **Compact-First Local Scripts**: Heavy CSV math, citation API lookups, and OOXML inspection execute locally in Python, printing concise summaries (≤ 40 lines) while writing full JSON details via `--out`.
+
+---
+
+## Three Zero-Dependency Scripts
+
+All tools use **Python 3 standard library only** (no `python-docx`, `pandas`, or `requests` required):
+
+```bash
+# 1. Verify DOIs via Crossref / search titles via OpenAlex / offline .docx citation consistency audit
+python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
+python skills/paper-zero-to-one/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
+
+# 2. Profile CSV/TSV datasets (UTF-8 / BOM / GB18030) & block common scientific plotting pitfalls
+python skills/paper-zero-to-one/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+
+# 3. Inspect .docx OOXML structure, audit Figure/Table numbering, scan AI tells, and verify zero-loss + exact number conservation
+python skills/paper-zero-to-one/scripts/docx_audit.py inspect thesis.docx
+python skills/paper-zero-to-one/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
+python skills/paper-zero-to-one/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+```
 
 ---
 
 ## Quick Install
 
-### Option 1: Agent Skills CLI (Recommended)
-
 ```bash
+# Option 1: Agent Skills CLI (recommended)
 npx skills add changhe577-svg/personal-agent-skills
+
+# Option 2: Claude Code Plugin Marketplace
+# /plugin marketplace add changhe577-svg/personal-agent-skills
+# /plugin install paper-zero-to-one@paper-zero-to-one
 ```
 
-### Option 2: Claude Code Plugin Marketplace
-
-```text
-/plugin marketplace add changhe577-svg/personal-agent-skills
-/plugin install zero-format-loss-docx@zero-format-loss-docx
-```
-
-### Option 3: Ask Your Agent Directly
-
-```text
-Install this Agent Skill for me: https://github.com/changhe577-svg/personal-agent-skills
-```
-
-### Option 4: Cross-Platform Safe Installer Scripts (Dry-Run by Default)
-
-```powershell
-# Windows (PowerShell)
-git clone https://github.com/changhe577-svg/personal-agent-skills.git
-cd personal-agent-skills
-.\scripts\install.ps1 -Target antigravity          # read-only preview
-.\scripts\install.ps1 -Target antigravity -Apply   # apply install (antigravity | claude | codex | cursor | all)
-```
-
-```bash
-# macOS / Linux (Bash)
-git clone https://github.com/changhe577-svg/personal-agent-skills.git
-cd personal-agent-skills
-bash ./scripts/install.sh --target=claude          # read-only preview
-bash ./scripts/install.sh --target=claude --apply  # apply install
-```
-
-### Option 5: Web Chat Paste-Ready Edition (No CLI Needed)
-
-Copy [dist/prompt-lite.md](./dist/prompt-lite.md) directly into any web chat interface (ChatGPT, Claude, DeepSeek, Kimi) for plain-text Chinese de-AI editing.
+- **Windows / macOS / Linux safe scripts** (dry-run by default): `.\scripts\install.ps1 -Target antigravity -Apply` or `bash ./scripts/install.sh --target=claude --apply`.
+- **Web Chat paste-ready edition** (no CLI needed): copy [dist/prompt-lite.md](./dist/prompt-lite.md).
 
 ---
 
-## Zero-Dependency Audit CLI
+## Scope, Ethics & License
 
-[docx_audit.py](./skills/zero-format-loss-docx/scripts/docx_audit.py) uses **Python 3 standard library only** (`zipfile`, `xml.etree.ElementTree`, `re`, `json`) and never modifies input files:
-
-```bash
-# 1. Read-only structural inspection (sections, headers/footers, page fields, tables, media, comments, paragraph indices)
-python skills/zero-format-loss-docx/scripts/docx_audit.py inspect thesis.docx
-
-# 2. Paragraph-level AI tell & hygiene scan (skips direct quotes and References automatically)
-python skills/zero-format-loss-docx/scripts/docx_audit.py scan thesis.docx --json > before.json
-
-# 3. Post-edit dual verification (structure zero-loss + locked paragraphs + clean hygiene + exact number conservation)
-python skills/zero-format-loss-docx/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before before.json --allowed-paragraphs 2-15
-```
-
-- Exit `0`: all structural, hygiene, locked-paragraph, and number-conservation checks passed.
-- Exit `2`: blocking issue detected (e.g., deleted header/footer/page field, lost protected node, out-of-scope edit, residual comment/Markdown, or lost/invented numeric token).
-
----
-
-## Architecture (Progressive Disclosure)
-
-- **[SKILL.md](./skills/zero-format-loss-docx/SKILL.md)** — Core orchestration: prompt-injection defense, 4-level conflict arbitration, 3-register matrix, anti-over-editing redlines, 5-step loop (supports both `.docx` and plain-text/Markdown inputs), and a 60-point 6-dimension quality scorecard (rework threshold < 48).
-- **[references/de-ai-patterns.md](./skills/zero-format-loss-docx/references/de-ai-patterns.md)** — 18 layered patterns across 5 dimensions, each with `Before / After / Keep` triads and a register intensity table.
-- **[references/ooxml-editing.md](./skills/zero-format-loss-docx/references/ooxml-editing.md)** — Run-level in-place patching guide for both `python-docx` and pure-stdlib XML fallback, report-to-paragraph mapping SOP, and comment/track-change cleanup.
-- **[scripts/docx_audit.py](./skills/zero-format-loss-docx/scripts/docx_audit.py)** — Standalone read-only inspector, scanner, and dual verifier.
-
----
-
-## Scope & Ethics
-
-This skill is an editing and format-preservation workflow designed to improve clarity, remove repetitive AI phrasing, and safeguard Word templates and empirical data. It is **not** an authorship detector, makes no guarantee about third-party AI detectors, and must not be used to fabricate data, forge citations, or evade institutional disclosure policies.
-
-## License
+This skill supports structured research planning, statistical visualization hygiene, template-safe `.docx` editing, and scholarly clarity. It strictly forbids fabricating data or references, does not guarantee bypassing third-party detectors, and must never be used to evade institutional AI disclosure policies.
 
 Released under the [MIT License](./LICENSE).

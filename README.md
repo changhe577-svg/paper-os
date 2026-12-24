@@ -1,166 +1,145 @@
 <div align="center">
 
-<img src="./assets/banner.svg" alt="Zero-Format-Loss DOCX — 中文学术与专业 Word（.docx）零格式破坏精修与分层去 AI 味" width="100%">
+<img src="./assets/hero-banner.jpg" alt="Paper Zero-to-One — 论文从 0 到 1 全流程一体化 Agent Skill" width="100%">
 
 <p>
   <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.0.0-0ea5e9?style=flat-square" alt="Version 2.0.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.0-0ea5e9?style=flat-square" alt="Version 3.0.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/python-stdlib_only-6366f1?style=flat-square" alt="Python Stdlib Only">
-  <img src="https://img.shields.io/badge/works_with-Claude_Code_%7C_Codex_%7C_Cursor_%7C_Antigravity-1e293b?style=flat-square" alt="Compatible Agents">
+  <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
+  <img src="https://img.shields.io/badge/python-stdlib_only-334155?style=flat-square" alt="Python Stdlib Only">
 </p>
 
 <p>
   <strong>简体中文</strong> · <a href="./README.en.md">English</a> &nbsp;|&nbsp;
   <a href="#快速安装">快速安装</a> ·
-  <a href="#实效对比">实效对比</a> ·
-  <a href="#为什么不一样">为什么不一样</a> ·
-  <a href="#零依赖脚本工具">脚本工具</a> ·
-  <a href="./examples/before-after.md">更多案例</a>
+  <a href="#六阶段全流程">六阶段全流程</a> ·
+  <a href="#四层防上下文膨胀设计">低上下文设计</a> ·
+  <a href="#三个零依赖脚本">零依赖脚本</a> ·
+  <a href="./examples/end-to-end-walkthrough.md">端到端样例</a>
 </p>
 
 </div>
 
-> **专为中文学术论文、开题报告、实训报告与商业方案 `.docx` 打造的 Agent Skill**：在 **OOXML Run 级原地精修** 守住学校/企业模板一像素不乱的前提下，用 **18 类分层去 AI 味模式 + 零依赖 Python 双验收脚本** 消除机械 AI 腔与中文翻译腔，同时强制守卫 **零数据编造、零文献造假**。
+> **一个入口打通中文/双语论文从 0 到 1 全流程的 Agent Skill**：把 **选题聚焦与真实文献核验（GB/T 7714 / APA 7）→ 反防御性论证大纲 → 数据剖析与出版级科研图表/三线表 → 分章撰写 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏 Word（`.docx`）模板终稿与答辩反制卡** 收束进一套 **极轻总控路由 + 外置状态机 + 3 个零依赖 Python 脚本** 的工程闭环。
 
 ---
 
-## 实效对比
+## 为什么做 Paper Zero-to-One
+
+写一篇真正能交稿、能经得起盲审与答辩的论文，最折磨人的从来不是“缺提示词”，而是**工具碎片化与上下文灾难**：
+
+| 常见痛点 | 传统做法 / 散装 Skill | Paper Zero-to-One（本项目） |
+| :--- | :--- | :--- |
+| **工具东拼西凑** | 查文献、画图、写正文、审稿、去 AI 味、排 Word 各自一套风格，前后脱节 | **单一入口、6 阶段无缝衔接**，支持从 0 起步或**任意阶段中途切入** |
+| **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` ≤ 120 行 + 单阶段互斥加载 + `state.json` 跨窗续跑 + 脚本摘要回传，**单轮稳定 4k–12k Token** |
+| **AI 瞎编文献与数据** | 默写假 DOI、捏造“效率提升 42%”装具体 | **零造假铁律 + 脚本硬核验**：`verify_refs.py` 联网直查真实 DOI；`docx_audit.py` 自动拦截任何丢失或编造数字 |
+| **科研画图踩坑翻车** | 小样本画裸均值柱、饼图、双 Y 轴、中文成方框 `□□□` | **先剖析数据再选图**：`profile_data.py` 自动拦截错误图型，提供 Nature / 中文核心“宋体+Times New Roman+负号修复”模板与 Mermaid 技术路线图规范 |
+| **学校 Word 模板一改全乱** | 转 Markdown 再 Pandoc 覆写，毁坏封面、分节页码与页眉页脚 | **OOXML Run 级原地精修**（含无 `python-docx` 纯标准库兜底）+ 终稿结构/数字/图表引用全自动双验收 |
+
+---
+
+## 六阶段全流程
 
 <p align="center">
-  <img src="./assets/before-after.svg" alt="Before and After comparison showing de-AI rewriting with OOXML format preservation and number conservation" width="100%">
+  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
 </p>
 
-> 更多场景（实训报告翻译腔清理、无数据时零造假保守改法、直接引语与统计限定防过改边界、以及 `verify` 正负样本完整终端输出）见 [examples/before-after.md](./examples/before-after.md)。
+无需按部就班从头走起——Agent 会根据你的输入自动判断切入点，且**仅加载当前阶段对应的 1 份参考手册**：
+
+| 阶段 | 你什么时候切入这里 | 互斥加载参考手册 | 零依赖 Python 脚本 | 阶段产出 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Stage 1 · 选题与文献** | 还没定题、写开题、查真文献、核对 DOI / GB/T 7714 | [01-research-and-citations.md](./skills/paper-zero-to-one/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `01_topic_and_refs.md` |
+| **Stage 2 · 大纲与论证** | 列三级大纲、重构故事线、消除“实验流水账/防御性写作” | [02-outline-and-argument.md](./skills/paper-zero-to-one/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
+| **Stage 3 · 数据与图表** | 给 CSV 选图画出版级统计图、画技术路线图、做标准三线表 | [03-figures-and-tables.md](./skills/paper-zero-to-one/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-zero-to-one/scripts/profile_data.py) | `03_figures/` + 绘图脚本与三线表 |
+| **Stage 4 · 分章撰写** | 写引言/文献综述/方法/实证/讨论/结论与中英双语摘要 | [04-drafting-and-voice.md](./skills/paper-zero-to-one/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
+| **Stage 5 · 盲审与去AI** | 三视角模拟盲审（含魔鬼代言人）、降 AIGC、18 类分层去 AI 味 | [05-review-and-de-ai.md](./skills/paper-zero-to-one/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) | `05_review_report.md` + 精修稿 |
+| **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-zero-to-one/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
+
+> 完整 0→1 实跑样例（含三大脚本真实终端输出与改前/改后对比）见 [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md)。
 
 ---
 
-## 为什么不一样
+## 四层防上下文膨胀设计
 
-市面上大多数去 AI 味 Skill 只面向英文博客或纯文本 Markdown。一旦拿它们改真实中文论文 `.docx`，往往会踩进三个坑：**格式全毁、把论文改出口语腔、为了“写具体”悄悄编造假数据**。
+长论文任务最容易掉进“上下文膨胀 → 费用飙升 → 模型前忘后乱”的陷阱。本项目将低上下文预算做成**由 CI 自动守护的架构红线**：
 
-| 对比维度 | 通用纯文本去 AI 味工具 | Zero-Format-Loss DOCX（本项目） |
-| :--- | :--- | :--- |
-| **Word 模板格式** | 常转 Markdown / Pandoc 覆写，毁坏封面、分节页码、页眉页脚与表格 | **OOXML Run 级原地精修**，保护图片、公式、域代码、脚注与样式继承；未装 `python-docx` 亦有纯标准库兜底 |
-| **数据与引文安全** | 常为了“把抽象写具体”私自捏造百分比、时间或案例细节 | **信息守恒铁律 + 自动数字核验**：原稿有数提数，无数只还原本动词并标 `[材料稀薄]`；`verify` 自动拦截任何新增或丢失的数值 |
-| **学术语域适配** | 一刀切删被动语态、删限定词或硬塞口语短句 | **3 档语域路由（学术 / 实训 / 商业）+ 防过改红线**：保留证据型限定（“可能/表明”）、合法被动句与直接引语 |
-| **中文 AIGC 高危结构** | 偏英文词表替换，漏掉中文论文特有模板结构 | **5 大维度 18 类中文/学术模式**：直击理论起笔、段末套话、翻案腔、系动词回避、五大翻译腔、空转引列表与脏符号 |
-| **交付验收方式** | 纯口头声称“已润色完成” | **零依赖 Python 只读脚本闭环**：`inspect` 体检 → `scan` 逐段风险分 → `verify` 结构零损 + 数字守恒自动对比（退码 `0`/`2`） |
+1. **静态指令极限瘦身**：主控 [SKILL.md](./skills/paper-zero-to-one/SKILL.md) 严控 **≤ 120 行（当前 78 行）**，6 份 `references/01..06` 每份严控 **≤ 160 行**，每次只加载当前阶段 1 份手册（由 `scripts/validate_repo.py` 自动校验行数上限）。
+2. **外置状态机 + 跨会话断点续跑**：所有中间产物强制落盘到 `paper_workspace/`，由不足 800 Token 的 `state.json` 维护全局状态；每过一个大阶段即可 `/compact` 或新开干净对话说一句“继续 `paper-zero-to-one`”零包袱接力。
+3. **分章切片 + 独立沙箱盲审**：写正文按单章加载（本章提纲 + 上章 200 字衔接摘要 + 本章引用），不把前文万字草稿全塞回输入；模拟盲审与去 AI 味在独立上下文执行。
+4. **脚本计算下沉 + 摘要回传**：CSV 统计、文献 API 查询与 OOXML XML 解析全部在本地 Python 消化，终端只输出 ≤ 40 行紧凑摘要，完整明细走 `--out *.json` 落盘。
+
+---
+
+## 三个零依赖脚本
+
+全部脚本仅使用 **Python 3 标准库**（无需安装 `python-docx`、`pandas`、`requests` 即可开箱运行），全程只读：
+
+```bash
+# 1. 文献真伪核验 & GB/T 7714 / APA 7 格式化 & .docx 离线引用审计
+python skills/paper-zero-to-one/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+python skills/paper-zero-to-one/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
+
+# 2. CSV/TSV 数据剖析（自动兼容 UTF-8 / GBK）+ 小样本与错误图型主动拦截
+python skills/paper-zero-to-one/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+
+# 3. Word（.docx）OOXML 体检、图表编号核查、AI 痕迹扫描与结构/数字守恒双验收
+python skills/paper-zero-to-one/scripts/docx_audit.py inspect thesis.docx
+python skills/paper-zero-to-one/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
+python skills/paper-zero-to-one/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+```
 
 ---
 
 ## 快速安装
 
-### 方式一：通过 Agent Skills CLI 一键安装（推荐）
+### 方式一：Agent Skills CLI 一键安装（推荐）
 
 ```bash
 npx skills add changhe577-svg/personal-agent-skills
 ```
 
-### 方式二：直接发给你的 AI Agent 安装
+### 方式二：Claude Code 插件市场
 
-把下面这句话直接发给 Claude Code / Codex / Cursor / Antigravity：
+```text
+/plugin marketplace add changhe577-svg/personal-agent-skills
+/plugin install paper-zero-to-one@paper-zero-to-one
+```
+
+### 方式三：直接发给你的 AI Agent 安装
 
 ```text
 请帮我安装这个 Agent Skill：https://github.com/changhe577-svg/personal-agent-skills
 ```
 
-### 方式三：Claude Code 插件市场安装
-
-```text
-/plugin marketplace add changhe577-svg/personal-agent-skills
-/plugin install zero-format-loss-docx@zero-format-loss-docx
-```
-
-### 方式四：克隆仓库并使用跨平台安全安装脚本
-
-安装脚本默认以 **只读预览模式（Dry-Run）** 运行，确认目标路径无误后传入 `-Apply` / `--apply` 才会写入：
+### 方式四：跨平台安全安装脚本（默认只读预览 Dry-Run）
 
 <details>
-<summary><strong>展开查看 Windows / macOS / Linux 脚本安装命令</strong></summary>
-
-**Windows (PowerShell)**
+<summary><strong>展开查看 Windows / macOS / Linux 脚本命令</strong></summary>
 
 ```powershell
+# Windows (PowerShell)
 git clone https://github.com/changhe577-svg/personal-agent-skills.git
 cd personal-agent-skills
-
-# 1. 安全只读预览
-.\scripts\install.ps1 -Target antigravity
-
-# 2. 确认后安装（支持 antigravity | claude | codex | cursor | all）
-.\scripts\install.ps1 -Target antigravity -Apply
+.\scripts\install.ps1 -Target antigravity          # 安全只读预览
+.\scripts\install.ps1 -Target antigravity -Apply   # 确认安装（antigravity | claude | codex | cursor | all）
 ```
 
-**macOS / Linux (Bash)**
-
 ```bash
+# macOS / Linux (Bash)
 git clone https://github.com/changhe577-svg/personal-agent-skills.git
 cd personal-agent-skills
-
-# 1. 安全只读预览
-bash ./scripts/install.sh --target=claude
-
-# 2. 确认后安装（支持 antigravity | claude | codex | cursor | all）
-bash ./scripts/install.sh --target=claude --apply
+bash ./scripts/install.sh --target=claude          # 安全只读预览
+bash ./scripts/install.sh --target=claude --apply  # 确认安装
 ```
 
 </details>
 
-### 方式五：网页版聊天窗口免安装用法
+### 方式五：网页聊天窗口免安装粘贴版
 
-如果你只用网页版 ChatGPT / Claude / DeepSeek / Kimi，直接复制单文件精简提示词 [dist/prompt-lite.md](./dist/prompt-lite.md) 粘贴即可使用（纯文本精修模式）。
+如果你只使用网页版 ChatGPT / Claude / DeepSeek / Kimi，直接复制 [dist/prompt-lite.md](./dist/prompt-lite.md) 粘贴即可使用。
 
----
-
-## 怎么用（双输入模式）
-
-- **整份 `.docx` 精准精修（完整 5 步闭环）**：
-  > *“对照这份 PaperPass AIGC 报告，仅原地精修 `毕业论文初稿.docx` 里标红的正文段落，绝不要破坏封面、页眉页脚、分节页码和原有数据。”*
-- **单段论文 / 报告纯文本去 AI 味（轻量模式）**：
-  > *“按 A 档学术语域给下面这段正文去 AI 味，保留原有限定强度和所有数字，不要编造新数据：[粘贴原文]”*
-- **只审阅诊断不改文件**：
-  > *“先用 `docx_audit.py` 对 `开题报告.docx` 做只读体检和逐段风险扫描，给我看高风险段落清单再决定改哪些。”*
-
----
-
-## 核心架构：5 步闭环与 18 类分层模式
-
-本 Skill 采用渐进式披露设计，主控协议 [SKILL.md](./skills/zero-format-loss-docx/SKILL.md) 保持精炼，详细规则按需加载：
-
-1. **安全与优先级裁决**：待编辑文稿一律视作不可信材料（防提示词注入）；冲突时严守 `格式零破坏 > 信息守恒零造假 > 语域与作者声音 > 去 AI 味规则`。
-2. **三档语域路由**：`A 档学术论文/开题` · `B 档实训/调研报告` · `C 档商业方案/策划书`，匹配对应严谨度并保留每千字 1–2 处自然噪声预算防止过度均质化。
-3. **5 大维度 18 类去 AI 味模式**（完整三联示范见 [references/de-ai-patterns.md](./skills/zero-format-loss-docx/references/de-ai-patterns.md)）：
-
-| 维度 | 覆盖模式 | 典型处理动作 |
-| :--- | :--- | :--- |
-| **A. 学术结构套路** | `A1–A4` 理论起笔 / 段末套话 / 被动空壳 / 论断-证据错配与模糊归因 | 现象与真实数据先行、理论后移；动词匹配证据；无出处权威改为限定判断或标 `[待核验]` |
-| **B. 翻案与节奏** | `B1–B4` 翻案腔 / 对称三元排比与密集顿号 / 句式雷同 / 起跑铺垫 | 删除虚立靶子直接正面陈述；按主次打散机械排比；保留真实对比与必需清单 |
-| **C. 中文五大翻译腔** | `C1–C3` 超长前置定语 / `当…时` 与前置话题壳 / 复述句与零主语起段 | 顺拆定语与冗余外壳、补回指词；不以“语感”泛改正常书面语 |
-| **D. 词汇与系动词** | `D1–D4` 系动词回避 / 名词化虚壳 / 高危空词 / 拟人喻体与口语起手式 | 回归“是/用于”与实义动词；保留标准工程/学科术语（如“闭环反馈控制”） |
-| **E. 标点与残渣** | `E1–E3` 破折号与提示语冒号 / 装饰加粗与脏符号 / 助手对话残渣 | 清零 Markdown 标记、混排半角标点、遗留批注/修订与 AI 寒暄客套 |
-
-4. **二轮 6 维量化自评**：按格式保真、信息守恒、语域贴合、结构反模板、表达直白、排版洁净（满分 60 分）复核，低于 48 分或任一红线项不通过强制局部返工。
-5. **三件套交付**：`<原名>_终稿可提交版.docx` + `修改对照清单.md`（含 `[材料稀薄]` 提示）+ `汇报口述速记卡.md`。
-
----
-
-## 零依赖脚本工具
-
-内置纯 Python 3 标准库审计验收脚本 [docx_audit.py](./skills/zero-format-loss-docx/scripts/docx_audit.py)（无需安装 `python-docx`，全程只读）：
-
-```bash
-# 1. 只读体检：列出分节、页眉页脚、页码域、表格、图片、批注/修订与段落索引
-python skills/zero-format-loss-docx/scripts/docx_audit.py inspect thesis.docx
-
-# 2. 逐段扫描：定位 18 类线索并输出改前 JSON 快照（自动跳过直接引语与参考文献节）
-python skills/zero-format-loss-docx/scripts/docx_audit.py scan thesis.docx --json > before.json
-
-# 3. 改后双验收：核验结构零破坏 + 锁定段落零越界 + 终稿洁净 + 数字/年份 100% 守恒
-python skills/zero-format-loss-docx/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before before.json --allowed-paragraphs 2-15
-```
-
-验收全部通过返回退出码 `0`；一旦检测到页眉页脚/页码域损坏、受保护节点（图片/公式/分节符）丢失、越界修改锁定段、残留批注/Markdown 残渣，或任何原稿数字丢失/新增编造数字，立即报告明细并返回退出码 `2`。
+> **可选本机联动**：本 Skill 100% 独立自包含；如果你的环境中已安装 `svg-diagram`、`pretty-mermaid`、`docx`、`ppt-master` 等专项技能，本工作台会在对应阶段自动协同增强。
 
 ---
 
@@ -168,46 +147,46 @@ python skills/zero-format-loss-docx/scripts/docx_audit.py verify thesis.docx the
 
 ```text
 .
-├── README.md                                  # 中文说明（本文件）
-├── README.en.md                               # 英文说明
-├── CHANGELOG.md                               # 版本更新日志
-├── LICENSE                                    # MIT 开源协议
-├── .claude-plugin/                            # Claude Code 插件与 Marketplace 清单
-├── .codex-plugin/                             # Codex 插件清单
-├── .cursor-plugin/                            # Cursor 插件清单
-├── .github/workflows/validate.yml             # CI 自动包校验与回归测试
+├── README.md                                        # 中文主页（本文件）
+├── README.en.md                                     # 英文主页
+├── CHANGELOG.md                                     # 版本更新日志
+├── LICENSE                                          # MIT License
+├── .claude-plugin/ | .codex-plugin/ | .cursor-plugin/
+├── .github/workflows/validate.yml                   # CI 自动校验 + 3 套回归测试 + Skills 发现
 ├── assets/
-│   ├── banner.svg                             # 顶部定制封面图
-│   └── before-after.svg                       # 首屏 Before/After 视觉对比图
-├── dist/
-│   └── prompt-lite.md                         # 网页聊天窗口单文件复制即用版
-├── examples/
-│   └── before-after.md                        # 多场景实效案例与 verify 实跑输出
+│   ├── hero-banner.jpg                              # Google Flow 生成 16:9 仓库主视觉
+│   └── workflow-showcase.jpg                        # Google Flow 生成 16:9 论文工艺视觉图
+├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
+├── examples/end-to-end-walkthrough.md               # 0→1 完整实跑案例与脚本输出对照
 ├── scripts/
-│   ├── install.ps1                            # Windows 安全预览/幂等安装脚本
-│   ├── install.sh                             # macOS/Linux 安全预览/安装脚本
-│   └── validate_repo.py                       # 全仓一致性、链接、SVG 与隐私零泄露校验器
+│   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本
+│   └── validate_repo.py                             # 全仓门禁校验（含低上下文行数上限硬检查）
 ├── tests/
-│   └── test_docx_audit.py                     # 零依赖 unittest 完整回归测试集
-└── skills/
-    └── zero-format-loss-docx/
-        ├── SKILL.md                           # v2.0.0 主控协议
-        ├── references/
-        │   ├── de-ai-patterns.md              # 5 大维度 18 类模式与三联示例图谱
-        │   └── ooxml-editing.md               # OOXML Run 级原地精修手册（双路径代码）
-        └── scripts/
-            └── docx_audit.py                  # 纯标准库只读体检/扫描/双验收脚本
+│   ├── test_docx_audit.py                           # docx_audit.py + 图表编号 + stdlib 改写测试
+│   ├── test_profile_data.py                         # profile_data.py 中文编码/统计/拦截测试
+│   └── test_verify_refs.py                          # verify_refs.py 离线审计 + Mock API 核验测试
+└── skills/paper-zero-to-one/
+    ├── SKILL.md                                     # 极简总控路由协议（≤ 120 行）
+    ├── references/
+    │   ├── 01-research-and-citations.md             # Stage 1: 选题聚焦、FINER、文献与国标
+    │   ├── 02-outline-and-argument.md               # Stage 2: 骨架、CER 链与反防御性写作
+    │   ├── 03-figures-and-tables.md                 # Stage 3: 数据选图拦截、科研样式、路线图与三线表
+    │   ├── 04-drafting-and-voice.md                 # Stage 4: 分章切片写作、风格校准与双语摘要
+    │   ├── 05-review-and-de-ai.md                   # Stage 5: 三视角盲审 + 18 类去 AI 味图谱
+    │   └── 06-docx-and-defense.md                   # Stage 6: OOXML 双路径精修、验收与答辩反制卡
+    └── scripts/
+        ├── verify_refs.py                           # 零依赖文献真伪核验与交叉引用审计
+        ├── profile_data.py                          # 零依赖数据剖析与科研选图顾问
+        └── docx_audit.py                            # 零依赖 .docx 体检、图表核查与双验收
 ```
 
 ---
 
-## 使用边界与声明
+## 学术诚信边界与致谢
 
-本工具定位于**写作编辑辅助与 Word 模板格式保护**，旨在帮助作者清理行文中的机械模板腔、提升表达准确度并防止修改 `.docx` 时破坏排版或误改原始数据。它**不是**作者身份检测器，不承诺绕过任何第三方 AIGC 检测系统，也不得用于编造实验数据、伪造参考文献或规避正常的学术诚信披露要求。
+本 Skill 定位于**科研写作流程管理、数据图表规范检查、格式保护与行文清晰度编辑**，严格禁止编造实验数据、捏造参考文献或规避所在机构的 AI 使用披露要求，也不保证绕过任何第三方检测工具。
 
-## 致谢与灵感参考
-
-本项目全部规则文案、案例与代码均为 MIT 原创实现；设计方法论广泛吸收并适配了以下开源社区公开实践的精华：[`blader/humanizer`](https://github.com/blader/humanizer)（防注入与信息保护边界）、[`op7418/Humanizer-zh`](https://github.com/op7418/Humanizer-zh)（冲突仲裁与三联示例）、[`AIScientists-Dev/academic-humanizer`](https://github.com/AIScientists-Dev/academic-humanizer)（学术语域与论断-证据对齐）、[`hardikpandya/stop-slop`](https://github.com/hardikpandya/stop-slop)（渐进式披露与量化评分卡），以及中文实证去 AI 味与学术 AIGC 社区对防过改边界的讨论。
+本项目全部文档、案例与代码均为 MIT 原创实现，设计方法论综合借鉴了开源社区多项优秀实践：`Imbad0202/academic-research-skills`、`Yuan1z0825/nature-skills`、`K-Dense-AI/claude-scientific-writer`、`Adkid-Zephyr/anti-defensive-writing-Skill`、`Haojae/scipilot-figure-skill`、`zLanqing/codex-claude-academic-skills`、`blader/humanizer`、`op7418/Humanizer-zh`、`AIScientists-Dev/academic-humanizer`、`hardikpandya/stop-slop`。
 
 ## License
 
