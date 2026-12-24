@@ -1,28 +1,29 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-  "name": "zero-format-loss-docx",
+  "name": "paper-zero-to-one",
   "owner": {
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
   },
-  "description": "Zero-format-loss Word (.docx) editing & layered Chinese/academic de-AI writing Agent Skill.",
+  "description": "Paper Zero-to-One — All-in-one Chinese/bilingual academic paper Agent Skill with low-context state machine and 3 zero-dependency Python verification tools.",
   "plugins": [
     {
-      "name": "zero-format-loss-docx",
+      "name": "paper-zero-to-one",
       "source": "./",
-      "description": "Edit Word (.docx) theses, proposals, and reports in-place at the OOXML run level to remove AI writing tells without breaking covers, headers, footers, page numbers, or fabricating data.",
-      "version": "2.0.0",
+      "description": "Write an academic paper from 0 to 1 with strict low-context budget: topic & verified citations, anti-defensive outline, data profiling & publication figures, sectioned drafting, 3-role blind review, 18-pattern academic de-AI, zero-format-loss .docx patching, and defense kit.",
+      "version": "3.0.0",
       "license": "MIT",
       "strict": false,
       "skills": [
-        "./skills/zero-format-loss-docx"
+        "./skills/paper-zero-to-one"
       ],
       "keywords": [
+        "academic-paper",
+        "thesis",
+        "scientific-figures",
+        "citation-verification",
         "docx",
-        "ooxml",
         "humanizer",
-        "de-ai",
-        "academic-writing",
         "chinese"
       ]
     }

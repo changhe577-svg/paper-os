@@ -1,7 +1,7 @@
 {
-  "name": "zero-format-loss-docx",
-  "description": "Zero-format-loss Word (.docx) editing and layered Chinese/academic de-AI writing skill with OOXML run-level patching and zero-dependency Python verification.",
-  "version": "2.0.0",
+  "name": "paper-zero-to-one",
+  "description": "All-in-one Chinese/bilingual academic paper workflow skill from 0 to 1, with low-context external state machine and 3 zero-dependency Python verification scripts.",
+  "version": "3.0.0",
   "author": {
     "name": "changhe577-svg"
   },
@@ -9,11 +9,12 @@
   "repository": "https://github.com/changhe577-svg/personal-agent-skills",
   "license": "MIT",
   "keywords": [
+    "academic-paper",
+    "thesis",
+    "scientific-figures",
+    "citation-verification",
     "docx",
-    "ooxml",
     "humanizer",
-    "de-ai",
-    "academic-writing",
     "chinese"
   ]
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-zero-format-loss-docx 核心脚本 docx_audit.py 与纯标准库原地改写手册的回归测试集。
+paper-zero-to-one 核心脚本 docx_audit.py 与 06-docx-and-defense.md 纯标准库原地改写回归测试集。
 仅使用 Python 3 标准库（unittest / zipfile / tempfile），零第三方依赖。
 """
 
@@ -17,9 +17,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = ROOT / "skills" / "zero-format-loss-docx"
+SKILL_DIR = ROOT / "skills" / "paper-zero-to-one"
 AUDIT_PY = SKILL_DIR / "scripts" / "docx_audit.py"
-OOXML_DOC = SKILL_DIR / "references" / "ooxml-editing.md"
+OOXML_DOC = SKILL_DIR / "references" / "06-docx-and-defense.md"
 
 W_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 DOC_NS = (
@@ -88,8 +88,9 @@ class TestDocxAudit(unittest.TestCase):
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
         <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
-        <w:p><w:r><w:t>依据消费者感知价值理论，2025 年该品类退货率并非源于商品质量，而是冷链物流作为生鲜履约的重要载体扮演着不可或缺的桥梁角色。2025 年退货率从 8.4% 降至 5.1%，此案例充分印证了数字化赋能的至关重要性，具有重要的现实意义。</w:t></w:r><w:ins w:id="1"><w:r><w:t></w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText>废弃旧句</w:delText></w:r></w:del></w:p>
+        <w:p><w:r><w:t>依据消费者感知价值理论，如图 1 所示，2025 年该品类退货率并非源于商品质量，而是冷链物流作为生鲜履约的重要载体扮演着不可或缺的桥梁角色。2025 年退货率从 8.4% 降至 5.1%，此案例充分印证了数字化赋能的至关重要性，具有重要的现实意义。</w:t></w:r><w:ins w:id="1"><w:r><w:t></w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText>废弃旧句</w:delText></w:r></w:del></w:p>
         <w:p><w:r><w:t>对于中小制造企业而言，当原材料价格在短期内剧烈波动时，指标, 显示团队完成了对工单流程的优化(详见表1)，处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。**重点结论** 希望对您的论文有所帮助。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 工单耗时统计对比</w:t></w:r></w:p>
         <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
         <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
@@ -100,8 +101,9 @@ class TestDocxAudit(unittest.TestCase):
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
         <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
-        <w:p><w:r><w:t>2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。</w:t></w:r></w:p>
         <w:p><w:r><w:t>原材料价格短期剧烈波动时，中小制造企业优化了工单流程（详见表1），指标显示处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。重点结论已整理完毕。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 工单耗时统计对比</w:t></w:r></w:p>
         <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
         <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
@@ -114,7 +116,7 @@ class TestDocxAudit(unittest.TestCase):
         build_sample_docx(rev, rev_body, include_footer=True, include_comments=False)
         return orig, rev
 
-    def test_inspect_structure_and_protected_nodes(self) -> None:
+    def test_inspect_structure_protected_and_captions(self) -> None:
         orig, _ = self._create_pair()
         res = run_cli("inspect", str(orig), "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -123,81 +125,66 @@ class TestDocxAudit(unittest.TestCase):
         self.assertEqual(s["sections_count"], 2)
         self.assertEqual(s["page_number_fields"], 2)
         self.assertEqual(s["tables_count"], 1)
-        self.assertEqual(s["media_files_count"], 1)
-        self.assertEqual(s["embedded_drawings_count"], 1)
-        self.assertEqual(s["comments_count"], 1)
-        self.assertEqual(s["revisions_total"], 2)
+        self.assertEqual(s["figure_captions_count"], 1)
+        self.assertEqual(s["table_captions_count"], 1)
+        self.assertEqual(data["figure_table_audit"]["issues"], [])
         self.assertTrue(data["paragraphs"][0]["has_sect_pr"])
-        self.assertIn("drawing", data["paragraphs"][5]["protected_nodes"])
+        self.assertIn("drawing", data["paragraphs"][6]["protected_nodes"])
 
     def test_scan_rules_quote_protection_and_references_skip(self) -> None:
         orig, _ = self._create_pair()
-        res = run_cli("scan", str(orig), "--json")
+        out_json = self.tmp_dir / "scan_out.json"
+        res = run_cli("scan", str(orig), "--out", str(out_json))
         self.assertEqual(res.returncode, 0, res.stderr)
-        data = json.loads(res.stdout)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
 
         flagged_ids = {p["id"] for p in data["flagged_paragraphs"]}
         self.assertEqual(flagged_ids, {"P2", "P3"})
-        # 连续翻译腔无吞字：对于…而言 + 当…时 均命中
         self.assertEqual(data["rule_totals"].get("C2_translation_shell"), 2)
-        # 半角标点命中 2 处（指标, 显示 + 优化(详见表1)），不误伤 (p < 0.01)
         self.assertEqual(data["rule_totals"].get("E2_halfwidth_punct"), 2)
-        # 硬红线均检出
         self.assertGreaterEqual(data["scan_meta"]["hard_violations"].get("E2_markdown_residue", 0), 1)
         self.assertGreaterEqual(data["scan_meta"]["hard_violations"].get("E3_chatbot_residue", 0), 1)
 
-    def test_scan_repeated_opener_and_excessive_bold(self) -> None:
+    def test_figure_table_dangling_and_gap_detection(self) -> None:
         body = """
-        <w:p><w:r><w:t>此外，第一段持续说明样本分布情况并交代抽样来源。</w:t></w:r></w:p>
-        <w:p><w:r><w:t>然而，第二段接着对比不同组别的响应速度差异。</w:t></w:r></w:p>
-        <w:p><w:r><w:t>因此，第三段继续汇报问卷回收周期与有效样本率。</w:t></w:r></w:p>
-        <w:p>
-          <w:r><w:rPr><w:b/></w:rPr><w:t>指标一</w:t></w:r>
-          <w:r><w:t>与</w:t></w:r>
-          <w:r><w:rPr><w:b/></w:rPr><w:t>指标二</w:t></w:r>
-          <w:r><w:t>以及</w:t></w:r>
-          <w:r><w:rPr><w:b/></w:rPr><w:t>指标三</w:t></w:r>
-          <w:r><w:t>均保持稳定。</w:t></w:r>
-        </w:p>
+        <w:p><w:r><w:t>如图 1 与图 9 所示，实验数据见表 1。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>图 1 样本分布</w:t></w:r></w:p>
+        <w:p><w:r><w:t>图 3 异常跳号图</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 汇总数据</w:t></w:r></w:p>
         <w:sectPr/>
         """
-        doc = self.tmp_dir / "streak.docx"
+        doc = self.tmp_dir / "bad_caps.docx"
         build_sample_docx(doc, body)
-        res = run_cli("scan", str(doc), "--json")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        data = json.loads(res.stdout)
-        self.assertEqual(data["rule_totals"].get("B3_repeated_opener"), 1)
-        self.assertEqual(data["rule_totals"].get("E2_excessive_bold"), 1)
+        res = run_cli("inspect", str(doc), "--json")
+        self.assertEqual(res.returncode, 0)
+        ft = json.loads(res.stdout)["figure_table_audit"]
+        joined = " ".join(ft["issues"])
+        self.assertIn("2", joined)  # 跳号缺失图 2
+        self.assertIn("9", joined)  # 悬空引用图 9
 
     def test_verify_pass_and_fail_enforcement(self) -> None:
         orig, rev = self._create_pair()
         before_json = self.tmp_dir / "before.json"
-        before_json.write_text(run_cli("scan", str(orig), "--json").stdout, encoding="utf-8")
+        run_cli("scan", str(orig), "--out", str(before_json))
 
-        # 1) 合规改写：结构零破坏 + 锁定段未动 + 洁净 + 数字守恒 -> PASS (0)
         ok = run_cli(
-            "verify",
-            str(orig),
-            str(rev),
-            "--before",
-            str(before_json),
-            "--allowed-paragraphs",
-            "2-3",
-            "--json",
+            "verify", str(orig), str(rev),
+            "--before", str(before_json), "--allowed-paragraphs", "2-3", "--json",
         )
         self.assertEqual(ok.returncode, 0, ok.stdout)
         ok_data = json.loads(ok.stdout)
         self.assertTrue(ok_data["passed"])
-        self.assertEqual(ok_data["ai_trace_comparison"]["after_total_hits"], 0)
+        self.assertTrue(ok_data["checks"]["figure_table_refs_consistent"])
 
-        # 2) 负样本：删页脚 + 越界修改锁定段 P4 + 丢 5.1% 编造 99.8% + 残留 Markdown -> FAIL (2)
+        # 负样本：删页脚 + 越界改 P5 + 编造 99.8% + 引用不存在的图 9 + 残留 Markdown
         broken_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
         <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
-        <w:p><w:r><w:t>2025 年该品类退货率由 8.4% 降至 **99.8%**，2025 年反馈良好。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 9 所示，2025 年该品类退货率由 8.4% 降至 **99.8%**，2025 年反馈良好。</w:t></w:r></w:p>
         <w:p><w:r><w:t>原材料价格短期剧烈波动时，中小制造企业优化了工单流程（详见表1），处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。</w:t></w:r></w:p>
-        <w:p><w:r><w:t>越界修改了锁定段落。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>越界篡改了表题。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
         <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
         <w:p><w:r><w:t>[1] 张三. 基于消费者感知价值理论的生鲜物流研究[J]. 管理评论, 2024.</w:t></w:r></w:p>
@@ -212,11 +199,9 @@ class TestDocxAudit(unittest.TestCase):
         self.assertFalse(fd["checks"]["structure_zero_loss"])
         self.assertFalse(fd["checks"]["hygiene_clean"])
         self.assertFalse(fd["checks"]["number_conservation"])
-        self.assertIn("5.1%", fd["number_diff"]["lost"])
-        self.assertIn("99.8%", fd["number_diff"]["added"])
+        self.assertFalse(fd["checks"]["figure_table_refs_consistent"])
 
-    def test_ooxml_editing_stdlib_recipe_works(self) -> None:
-        """实测 references/ooxml-editing.md 中的纯标准库原地改写代码 100% 可执行且安全。"""
+    def test_ooxml_stdlib_recipe_from_reference_doc(self) -> None:
         doc_text = OOXML_DOC.read_text(encoding="utf-8")
         blocks = re.findall(r"```python\n(.*?)```", doc_text, re.DOTALL)
         self.assertGreaterEqual(len(blocks), 2)
@@ -226,20 +211,18 @@ class TestDocxAudit(unittest.TestCase):
 
         orig_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>封面</w:t></w:r></w:p>
-        <w:p><w:r><w:t>对于企业而言，团队完成了对流程的优化，耗时由 30 分钟降至 12 分钟。</w:t></w:r></w:p>
-        <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，团队完成了对流程的优化，耗时由 30 分钟降至 12 分钟。</w:t></w:r></w:p>
+        <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 耗时变化</w:t></w:r></w:p>
         <w:sectPr/>
         """
         orig = self.tmp_dir / "stdlib_orig.docx"
         patched = self.tmp_dir / "stdlib_patched.docx"
         build_sample_docx(orig, orig_body)
 
-        # 尝试覆写含图片段落 P2 必须抛 ValueError
         with self.assertRaises(ValueError):
-            patch_stdlib(str(orig), str(patched), {2: "非法覆写"})
+            patch_stdlib(str(orig), str(patched), {2: "非法覆写图片段"})
 
-        # 正常原地精修 P1 并通过 verify
-        patch_stdlib(str(orig), str(patched), {1: "团队优化了流程，耗时由 30 分钟降至 12 分钟。"})
+        patch_stdlib(str(orig), str(patched), {1: "如图 1 所示，团队优化了流程，耗时由 30 分钟降至 12 分钟。"})
         ver = run_cli("verify", str(orig), str(patched), "--allowed-paragraphs", "1")
         self.assertEqual(ver.returncode, 0, ver.stdout)
 

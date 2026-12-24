@@ -1,7 +1,7 @@
 {
-  "name": "zero-format-loss-docx",
-  "version": "2.0.0",
-  "description": "Zero-format-loss Word (.docx) editing and layered Chinese/academic de-AI writing skill with OOXML run-level patching and zero-dependency Python verification.",
+  "name": "paper-zero-to-one",
+  "version": "3.0.0",
+  "description": "All-in-one Chinese/bilingual academic paper workflow skill from 0 to 1, featuring a low-context external state machine and 3 zero-dependency Python scripts.",
   "author": {
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
@@ -10,25 +10,26 @@
   "repository": "https://github.com/changhe577-svg/personal-agent-skills",
   "license": "MIT",
   "keywords": [
+    "academic-paper",
+    "thesis",
+    "scientific-figures",
+    "citation-verification",
     "docx",
-    "ooxml",
     "humanizer",
-    "de-ai",
-    "academic-writing",
     "chinese"
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Zero-Format-Loss DOCX",
-    "shortDescription": "De-AI & polish Chinese/academic .docx files without breaking templates or fabricating data",
-    "longDescription": "Surgical OOXML run-level editing for academic papers, thesis proposals, lab reports, and business plans. Combines a 3-register routing matrix, 18 layered de-AI patterns with keep-boundaries, strict information conservation, and a zero-dependency Python audit/verification script.",
+    "displayName": "Paper Zero-to-One",
+    "shortDescription": "End-to-end academic paper studio from topic & verified citations to figures, de-AI, and zero-format-loss .docx",
+    "longDescription": "Unifies the full academic paper lifecycle into one lightweight router skill with mutually exclusive stage references, external paper_workspace/state.json resumability, and 3 zero-dependency Python scripts (verify_refs.py, profile_data.py, docx_audit.py).",
     "category": "Productivity",
     "developerName": "changhe577-svg",
     "websiteUrl": "https://github.com/changhe577-svg/personal-agent-skills",
     "defaultPrompt": [
-      "Use zero-format-loss-docx to scan and polish this .docx thesis without altering cover pages, headers, footers, page numbers, or any numbers.",
-      "对照这份 AIGC 检测报告，仅原地精修 .docx 正文命中段落，保持学校模板排版与所有真实数据零变化。",
-      "按 A 档学术语域给下面这段中文论文去 AI 味，保留原有限定词与真实数字，绝不编造数据。"
+      "使用 paper-zero-to-one 从 0 开始帮我规划毕业论文选题、核验真实文献并列出反防御性论证大纲。",
+      "先跑 profile_data.py 剖析这份实验 CSV 数据，再按中文核心/Nature 规范帮我选图并生成 300 DPI 无乱码科研图表。",
+      "切入 Stage 5-6：对这份学校模板 .docx 论文做盲审、分层去 AI 味、OOXML 原地精修，并跑完结构/数字/引用双验收。"
     ]
   }
 }

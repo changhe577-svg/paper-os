@@ -20,10 +20,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate package metadata, links, SVGs and privacy
+      - name: Validate package metadata, context budget, links, visuals and privacy
         run: python3 -B scripts/validate_repo.py
 
-      - name: Run zero-dependency regression tests
+      - name: Run all zero-dependency regression tests
         run: python3 -B -m unittest discover -s tests -v
 
       - name: Verify cross-platform Bash installer dry-run

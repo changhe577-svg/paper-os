@@ -1,25 +1,30 @@
 # Changelog
 
-本文件记录 `zero-format-loss-docx` 的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
+本文件记录 `paper-zero-to-one` 的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
+
+## [3.0.0] - 2026-12-24
+
+### 架构跃升：论文从 0 到 1 全流程一体化工作台（`paper-zero-to-one`）
+- **端到端 6 阶段融合**：将原有的单一 `.docx` 去 AI 味技能升维为覆盖 **选题聚焦与文献核验 → 反防御性论证大纲 → 数据剖析与出版级科研图表/三线表 → 分章撰写与双语摘要 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏模板终稿与答辩包** 的全流程工作台，支持从 0 起步或任意阶段中途切入。
+- **四层低上下文防膨胀架构**：
+  - 主控 `SKILL.md` 硬控 **≤ 120 行**，6 份阶段参考手册（`references/01..06`）每份硬控 **≤ 160 行** 并按阶段互斥加载（纳入 `validate_repo.py` CI 硬门禁）；
+  - 引入外置项目状态机 `paper_workspace/state.json`（< 800 Token），支持阶段落盘与跨会话断点续跑；
+  - 正文采用分章切片写入 + 200 字衔接摘要；模拟盲审与去 AI 味隔离在独立上下文执行；
+  - 全部本地脚本采用「终端紧凑摘要 + `--out *.json` 落盘明细」模式，将单轮有效上下文稳定控制在 4k–12k Token。
+
+### 新增零依赖 Python 工程脚本（纯标准库）
+- [scripts/verify_refs.py](./skills/paper-zero-to-one/scripts/verify_refs.py)：Crossref / OpenAlex 只读真伪核验、GB/T 7714-2015 / APA 7.0 / BibTeX 格式化、以及离线 `.docx` 正文 `[1]` 引用与文末参考文献一致性审计。
+- [scripts/profile_data.py](./skills/paper-zero-to-one/scripts/profile_data.py)：自动兼容 UTF-8 / BOM / GB18030 中文 CSV 数据剖析（描述统计、偏度、IQR 异常值、分组样本量、Pearson 相关矩阵）+ 科研选图顾问与小样本/错误图型主动拦截。
+- [scripts/docx_audit.py](./skills/paper-zero-to-one/scripts/docx_audit.py)：在保留既有结构零破坏、锁定段守恒、终稿洁净化与数字守恒核验的基础上，新增**图表题注编号连续性与正文交叉引用一致性核查**及统一 `--out` 落盘模式。
+
+### 视觉、测试与生态升级
+- 使用 Google Flow 生成高质感 16:9 出版级静态视觉配图（`assets/hero-banner.jpg`、`assets/workflow-showcase.jpg`）替换旧手写 SVG。
+- 新增 3 套完整零依赖回归测试（`tests/test_docx_audit.py`、`tests/test_profile_data.py`、`tests/test_verify_refs.py`），并同步更新多端插件清单（Claude / Codex / Cursor）、跨平台安装脚本、中英双语 README 与 GitHub Actions CI。
 
 ## [2.0.0] - 2026-12-24
 
-### 核心重构（单品聚焦）
-- **仓库聚焦**：将本仓库收敛为专注 `zero-format-loss-docx` 的垂直单品开源项目，移除早期合集中的其余 3 个无关 Skill，集中打磨中文/学术 `.docx` 零格式破坏精修与分层去 AI 味体验。
-- **渐进式披露架构**：主文件 [SKILL.md](./skills/zero-format-loss-docx/SKILL.md) 升级为 v2.0.0，按需拆分 [references/de-ai-patterns.md](./skills/zero-format-loss-docx/references/de-ai-patterns.md) 与 [references/ooxml-editing.md](./skills/zero-format-loss-docx/references/ooxml-editing.md)。
-
-### 新增能力
-- **4 级冲突仲裁与防提示词注入**：明确 `格式零破坏 > 信息守恒零造假 > 语域与作者声音 > 去 AI 味规则` 优先级，修复旧版“禁造假但示范造数据”的内部矛盾。
-- **三档语域路由 + 防过改红线**：区分 A 档学术论文/开题、B 档实训/调研报告、C 档商业方案/策划书；引入绝对不动区、不作为改写理由清单与适度自然噪声预算。
-- **5 大维度 18 类去 AI 味模式图谱**：每类均配备“改写前 / 改写后 / 保留边界”三联示范（严守信息守恒，不凭空编造数据），支持 `.docx` 原地精修与纯文本/Markdown 轻量双输入模式。
-- **零依赖 Python 审计与双验收脚本**：新增 [scripts/docx_audit.py](./skills/zero-format-loss-docx/scripts/docx_audit.py)（纯标准库，无需 `python-docx`），提供 `inspect`、`scan`、`verify` 三大只读子命令，自动核验分节/页眉页脚/页码域/表格/图片完整性与**数字/年份守恒**。
-- **无 `python-docx` 纯标准库原地改写手册**：在 `ooxml-editing.md` 补充 `zipfile + ElementTree` 双路径实操代码，保护图片、公式、域代码与脚注节点。
-- **多生态插件清单、网页版、测试与 CI**：新增 `.claude-plugin/`、`.codex-plugin/`、`.cursor-plugin/`、`dist/prompt-lite.md`、`examples/before-after.md`、`scripts/validate_repo.py`、`tests/test_docx_audit.py` 与 `.github/workflows/validate.yml`。
-
-### 修复
-- 修复 [scripts/install.ps1](./scripts/install.ps1) 在目标 Skill 目录已存在时重复执行 `-Apply` 产生一层嵌套目录的问题。
-- 在 `.gitignore` 中补充 `__pycache__/` 与 `*.py[cod]` 忽略规则。
+- 收敛为单品仓库 `zero-format-loss-docx` v2.0.0：引入 5 维 18 类去 AI 味模式图谱、OOXML 双路径精修手册与零依赖 `docx_audit.py`，并修复 `scripts/install.ps1` 覆盖嵌套问题。
 
 ## [1.0.0] - 2026-12-24
 
-- 初始版本发布：47 行基础版 `zero-format-loss-docx/SKILL.md` 与基础跨平台安装脚本。
+- 初始版本发布。

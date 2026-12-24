@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Safe installer for zero-format-loss-docx Skill (macOS / Linux)
+# Safe installer for paper-zero-to-one Skill (macOS / Linux)
 # Runs in dry-run preview mode by default; pass --apply to copy files.
 
 APPLY=false
@@ -20,7 +20,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)/skills"
-SKILLS=("zero-format-loss-docx")
+SKILLS=("paper-zero-to-one")
 
 get_dest() {
   case "$1" in
@@ -38,7 +38,7 @@ else
   TARGETS=("$TARGET")
 fi
 
-echo "=== Zero-Format-Loss DOCX Skill Installer ==="
+echo "=== Paper Zero-to-One Skill Installer ==="
 if [ "$APPLY" = true ]; then
   echo "Mode: APPLY (copying files)"
 else
