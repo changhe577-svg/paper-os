@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    一键安装 Personal Agent Skills 到本机 Antigravity / Claude Code / Codex / Cursor 技能目录。
+    一键安装 zero-format-loss-docx Skill 到本机 Antigravity / Claude Code / Codex / Cursor 技能目录。
     默认运行在安全只读预览模式（Dry-Run）；传入 -Apply 才会真正执行复制。
 .EXAMPLE
     .\scripts\install.ps1
@@ -17,10 +17,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $SkillsRoot = Join-Path $RepoRoot "skills"
 $SkillNames = @(
-    "my-collab-protocol",
-    "zero-format-loss-docx",
-    "multi-model-triage",
-    "course-cram-distiller"
+    "zero-format-loss-docx"
 )
 
 $TargetMap = @{
@@ -32,7 +29,7 @@ $TargetMap = @{
 
 $Targets = if ($Target -eq "all") { @("antigravity", "claude", "codex", "cursor") } else { @($Target) }
 
-Write-Host "=== Personal Agent Skills Installer ===" -ForegroundColor Cyan
+Write-Host "=== Zero-Format-Loss DOCX Skill Installer ===" -ForegroundColor Cyan
 Write-Host ("Mode: {0}" -f ($(if ($Apply) { "APPLY (copying files)" } else { "DRY-RUN (read-only preview; pass -Apply to install)" })))
 
 foreach ($t in $Targets) {

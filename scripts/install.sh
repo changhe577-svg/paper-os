@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Safe installer for Personal Agent Skills (macOS / Linux)
+# Safe installer for zero-format-loss-docx Skill (macOS / Linux)
 # Runs in dry-run preview mode by default; pass --apply to copy files.
 
 APPLY=false
@@ -20,7 +20,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)/skills"
-SKILLS=("my-collab-protocol" "zero-format-loss-docx" "multi-model-triage" "course-cram-distiller")
+SKILLS=("zero-format-loss-docx")
 
 get_dest() {
   case "$1" in
@@ -38,7 +38,7 @@ else
   TARGETS=("$TARGET")
 fi
 
-echo "=== Personal Agent Skills Installer ==="
+echo "=== Zero-Format-Loss DOCX Skill Installer ==="
 if [ "$APPLY" = true ]; then
   echo "Mode: APPLY (copying files)"
 else
