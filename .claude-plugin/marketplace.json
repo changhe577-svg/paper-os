@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "zero-format-loss-docx",
+  "owner": {
+    "name": "changhe577-svg",
+    "url": "https://github.com/changhe577-svg"
+  },
+  "description": "Zero-format-loss Word (.docx) editing & layered Chinese/academic de-AI writing Agent Skill.",
+  "plugins": [
+    {
+      "name": "zero-format-loss-docx",
+      "source": "./",
+      "description": "Edit Word (.docx) theses, proposals, and reports in-place at the OOXML run level to remove AI writing tells without breaking covers, headers, footers, page numbers, or fabricating data.",
+      "version": "2.0.0",
+      "license": "MIT",
+      "strict": false,
+      "skills": [
+        "./skills/zero-format-loss-docx"
+      ],
+      "keywords": [
+        "docx",
+        "ooxml",
+        "humanizer",
+        "de-ai",
+        "academic-writing",
+        "chinese"
+      ]
+    }
+  ]
+}

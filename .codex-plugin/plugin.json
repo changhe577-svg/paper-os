@@ -1,0 +1,34 @@
+{
+  "name": "zero-format-loss-docx",
+  "version": "2.0.0",
+  "description": "Zero-format-loss Word (.docx) editing and layered Chinese/academic de-AI writing skill with OOXML run-level patching and zero-dependency Python verification.",
+  "author": {
+    "name": "changhe577-svg",
+    "url": "https://github.com/changhe577-svg"
+  },
+  "homepage": "https://github.com/changhe577-svg/personal-agent-skills",
+  "repository": "https://github.com/changhe577-svg/personal-agent-skills",
+  "license": "MIT",
+  "keywords": [
+    "docx",
+    "ooxml",
+    "humanizer",
+    "de-ai",
+    "academic-writing",
+    "chinese"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Zero-Format-Loss DOCX",
+    "shortDescription": "De-AI & polish Chinese/academic .docx files without breaking templates or fabricating data",
+    "longDescription": "Surgical OOXML run-level editing for academic papers, thesis proposals, lab reports, and business plans. Combines a 3-register routing matrix, 18 layered de-AI patterns with keep-boundaries, strict information conservation, and a zero-dependency Python audit/verification script.",
+    "category": "Productivity",
+    "developerName": "changhe577-svg",
+    "websiteUrl": "https://github.com/changhe577-svg/personal-agent-skills",
+    "defaultPrompt": [
+      "Use zero-format-loss-docx to scan and polish this .docx thesis without altering cover pages, headers, footers, page numbers, or any numbers.",
+      "对照这份 AIGC 检测报告，仅原地精修 .docx 正文命中段落，保持学校模板排版与所有真实数据零变化。",
+      "按 A 档学术语域给下面这段中文论文去 AI 味，保留原有限定词与真实数字，绝不编造数据。"
+    ]
+  }
+}
