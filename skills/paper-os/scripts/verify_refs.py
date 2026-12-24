@@ -31,7 +31,7 @@ W = f"{{{W_NS}}}"
 
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
-USER_AGENT = "paper-os/3.0 (https://github.com/changhe577-svg/personal-agent-skills)"
+USER_AGENT = "paper-os/3.0 (https://github.com/changhe577-svg/paper-os)"
 
 # 识别正文中的顺序编码引用，如 [1]、[1,3]、[2-5]、[1, 3–5]
 INLINE_CITE_BRACKET_RE = re.compile(r"\[(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,，]\s*\d+(?:\s*[-–—]\s*\d+)?)*)\]")

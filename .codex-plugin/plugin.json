@@ -6,8 +6,8 @@
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
   },
-  "homepage": "https://github.com/changhe577-svg/personal-agent-skills",
-  "repository": "https://github.com/changhe577-svg/personal-agent-skills",
+  "homepage": "https://github.com/changhe577-svg/paper-os",
+  "repository": "https://github.com/changhe577-svg/paper-os",
   "license": "MIT",
   "keywords": [
     "academic-paper",
@@ -25,7 +25,7 @@
     "longDescription": "Unifies the full academic paper lifecycle into one lightweight router skill with mutually exclusive stage references, external paper_workspace/state.json resumability, and 3 zero-dependency Python scripts (verify_refs.py, profile_data.py, docx_audit.py).",
     "category": "Productivity",
     "developerName": "changhe577-svg",
-    "websiteUrl": "https://github.com/changhe577-svg/personal-agent-skills",
+    "websiteUrl": "https://github.com/changhe577-svg/paper-os",
     "defaultPrompt": [
       "使用 paper-os 从 0 开始帮我规划毕业论文选题、核验真实文献并列出反防御性论证大纲。",
       "先跑 profile_data.py 剖析这份实验 CSV 数据，再按中文核心/Nature 规范帮我选图并生成 300 DPI 无乱码科研图表。",

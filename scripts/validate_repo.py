@@ -45,6 +45,7 @@ EXPECTED_SCRIPTS = [
 EXPECTED_VISUALS = [
     "hero-banner.jpg",
     "workflow-showcase.jpg",
+    "qq-group-qr.jpg",
 ]
 
 

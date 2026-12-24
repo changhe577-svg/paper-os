@@ -3,7 +3,7 @@
 <img src="./assets/hero-banner.jpg" alt="Paper OS — 论文从 0 到 1 全流程一体化 Agent Skill" width="100%">
 
 <p>
-  <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
+  <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
   <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.0-0ea5e9?style=flat-square" alt="Version 3.0.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
@@ -16,7 +16,8 @@
   <a href="#六阶段全流程">六阶段全流程</a> ·
   <a href="#四层防上下文膨胀设计">低上下文设计</a> ·
   <a href="#三个零依赖脚本">零依赖脚本</a> ·
-  <a href="./examples/end-to-end-walkthrough.md">端到端样例</a>
+  <a href="./examples/end-to-end-walkthrough.md">端到端样例</a> ·
+  <a href="#交流与反馈">交流与反馈</a>
 </p>
 
 </div>
@@ -96,20 +97,20 @@ python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.doc
 ### 方式一：Agent Skills CLI 一键安装（推荐）
 
 ```bash
-npx skills add changhe577-svg/personal-agent-skills
+npx skills add changhe577-svg/paper-os
 ```
 
 ### 方式二：Claude Code 插件市场
 
 ```text
-/plugin marketplace add changhe577-svg/personal-agent-skills
+/plugin marketplace add changhe577-svg/paper-os
 /plugin install paper-os@paper-os
 ```
 
 ### 方式三：直接发给你的 AI Agent 安装
 
 ```text
-请帮我安装这个 Agent Skill：https://github.com/changhe577-svg/personal-agent-skills
+请帮我安装这个 Agent Skill：https://github.com/changhe577-svg/paper-os
 ```
 
 ### 方式四：跨平台安全安装脚本（默认只读预览 Dry-Run）
@@ -119,16 +120,16 @@ npx skills add changhe577-svg/personal-agent-skills
 
 ```powershell
 # Windows (PowerShell)
-git clone https://github.com/changhe577-svg/personal-agent-skills.git
-cd personal-agent-skills
+git clone https://github.com/changhe577-svg/paper-os.git
+cd paper-os
 .\scripts\install.ps1 -Target antigravity          # 安全只读预览
 .\scripts\install.ps1 -Target antigravity -Apply   # 确认安装（antigravity | claude | codex | cursor | all）
 ```
 
 ```bash
 # macOS / Linux (Bash)
-git clone https://github.com/changhe577-svg/personal-agent-skills.git
-cd personal-agent-skills
+git clone https://github.com/changhe577-svg/paper-os.git
+cd paper-os
 bash ./scripts/install.sh --target=claude          # 安全只读预览
 bash ./scripts/install.sh --target=claude --apply  # 确认安装
 ```
@@ -155,7 +156,8 @@ bash ./scripts/install.sh --target=claude --apply  # 确认安装
 ├── .github/workflows/validate.yml                   # CI 自动校验 + 3 套回归测试 + Skills 发现
 ├── assets/
 │   ├── hero-banner.jpg                              # Google Flow 生成 16:9 仓库主视觉
-│   └── workflow-showcase.jpg                        # Google Flow 生成 16:9 论文工艺视觉图
+│   ├── workflow-showcase.jpg                        # Google Flow 生成 16:9 论文工艺视觉图
+│   └── qq-group-qr.jpg                              # Paper OS QQ 交流群二维码
 ├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
 ├── examples/end-to-end-walkthrough.md               # 0→1 完整实跑案例与脚本输出对照
 ├── scripts/
@@ -187,6 +189,17 @@ bash ./scripts/install.sh --target=claude --apply  # 确认安装
 本 Skill 定位于**科研写作流程管理、数据图表规范检查、格式保护与行文清晰度编辑**，严格禁止编造实验数据、捏造参考文献或规避所在机构的 AI 使用披露要求，也不保证绕过任何第三方检测工具。
 
 本项目全部文档、案例与代码均为 MIT 原创实现，设计方法论综合借鉴了开源社区多项优秀实践：`Imbad0202/academic-research-skills`、`Yuan1z0825/nature-skills`、`K-Dense-AI/claude-scientific-writer`、`Adkid-Zephyr/anti-defensive-writing-Skill`、`Haojae/scipilot-figure-skill`、`zLanqing/codex-claude-academic-skills`、`blader/humanizer`、`op7418/Humanizer-zh`、`AIScientists-Dev/academic-humanizer`、`hardikpandya/stop-slop`。
+
+## 交流与反馈
+
+使用过程中遇到问题、希望适配特定高校 Word 模板或学科规范，欢迎提交 Issue、发邮件或扫码加入交流群一起打磨 **Paper OS**：
+
+- **联系邮箱**：[changhe577@gmail.com](mailto:changhe577@gmail.com)
+- **QQ 交流群**：`paper-os交流群`（群号：**`1139023102`**）
+
+<p align="center">
+  <img src="./assets/qq-group-qr.jpg" alt="paper-os QQ交流群二维码（群号：1139023102）" width="240">
+</p>
 
 ## License
 

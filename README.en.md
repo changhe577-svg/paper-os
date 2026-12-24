@@ -3,7 +3,7 @@
 <img src="./assets/hero-banner.jpg" alt="Paper OS — All-in-One Chinese & Bilingual Academic Paper Agent Skill" width="100%">
 
 <p>
-  <a href="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/personal-agent-skills/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
+  <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
   <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.0-0ea5e9?style=flat-square" alt="Version 3.0.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
@@ -16,7 +16,8 @@
   <a href="#6-stage-lifecycle">6-Stage Lifecycle</a> ·
   <a href="#low-context-architecture">Low-Context Architecture</a> ·
   <a href="#three-zero-dependency-scripts">Stdlib Scripts</a> ·
-  <a href="./examples/end-to-end-walkthrough.md">Walkthrough</a>
+  <a href="./examples/end-to-end-walkthrough.md">Walkthrough</a> ·
+  <a href="#contact--community">Community</a>
 </p>
 
 </div>
@@ -77,10 +78,10 @@ python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.doc
 
 ```bash
 # Option 1: Agent Skills CLI (recommended)
-npx skills add changhe577-svg/personal-agent-skills
+npx skills add changhe577-svg/paper-os
 
 # Option 2: Claude Code Plugin Marketplace
-# /plugin marketplace add changhe577-svg/personal-agent-skills
+# /plugin marketplace add changhe577-svg/paper-os
 # /plugin install paper-os@paper-os
 ```
 
@@ -88,6 +89,17 @@ npx skills add changhe577-svg/personal-agent-skills
 - **Web Chat paste-ready edition** (no CLI needed): copy [dist/prompt-lite.md](./dist/prompt-lite.md).
 
 ---
+
+## Contact & Community
+
+Questions, bug reports, university/journal template requests, or workflow ideas are always welcome:
+
+- **Email**: [changhe577@gmail.com](mailto:changhe577@gmail.com)
+- **QQ Community Group**: `paper-os交流群` (Group ID: **`1139023102`**)
+
+<p align="center">
+  <img src="./assets/qq-group-qr.jpg" alt="paper-os QQ Community Group QR Code (1139023102)" width="240">
+</p>
 
 ## Scope, Ethics & License
 
