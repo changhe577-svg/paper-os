@@ -21,7 +21,7 @@
 | Skill | 解决的核心痛点 | 核心机制 | 详情 |
 | :--- | :--- | :--- | :--- |
 | **`my-collab-protocol`** | 改错本地/远程环境、私自升级破坏兼容、交付找不到文件、凭据裸奔 | 5 大防翻车铁律（环境锁 / 禁静默升级 / 只读分级确认 / 落盘核验 / 脱敏）+ 交付口述速记卡 | [SKILL.md](./skills/my-collab-protocol/SKILL.md) |
-| **`zero-format-loss-docx`** | 修改论文/模板 `.docx` 时破坏封面、页眉页脚、分节页码与表格；AI 腔过重 | 原稿备份 → OOXML Run 级原地精修 → 去 AI 味 6 项清单 → 零造假红线与双验收 | [SKILL.md](./skills/zero-format-loss-docx/SKILL.md) |
+| **`zero-format-loss-docx`** | 修改论文/模板 `.docx` 时破坏封面、页眉页脚、分节页码与表格；AI 腔与翻译腔过重；润色易编造数据 | 三档语域路由 + 信息守恒防过改 + OOXML Run 级原地精修 + 18 类分层去 AI 味图谱 + 零依赖 Python 双验收脚本 | [SKILL.md](./skills/zero-format-loss-docx/SKILL.md) |
 | **`multi-model-triage`** | 多模型切换混乱、为临时识图改坏主力模型、中转站报 401/400 无从排查 | 主力/视觉隔离硬规则 + 4 角色多 Agent 分工 + 网络/协议/模型后缀/覆盖 4 步只读诊断树 | [SKILL.md](./skills/multi-model-triage/SKILL.md) |
 | **`course-cram-distiller`** | 考前复习资料冗长、PDF 单页速查卡出现方框乱码、背原题不真懂 | 范围权重锁定 + 速懂手册/高密度单页 Cheat Sheet 双形态（零方框规范）+ 同构变式刷题闭环 | [SKILL.md](./skills/course-cram-distiller/SKILL.md) |
 
@@ -101,7 +101,12 @@ personal-agent-skills/
     ├── my-collab-protocol/
     │   └── SKILL.md                   # 个人 AI 协作总协议与 5 大防翻车铁律
     ├── zero-format-loss-docx/
-    │   └── SKILL.md                   # 零格式破坏 Word 精修与降 AI 味闭环
+    │   ├── SKILL.md                   # 零格式破坏 Word 精修与分层降 AI 味主协议
+    │   ├── references/
+    │   │   ├── de-ai-patterns.md      # 5 大维度 18 类中文/学术去 AI 味模式与保留边界图谱
+    │   │   └── ooxml-editing.md       # OOXML Run 级保格式精修与无 python-docx 兜底细则
+    │   └── scripts/
+    │       └── docx_audit.py          # 纯 Python 标准库只读体检、AI 痕迹预检与双验收脚本
     ├── multi-model-triage/
     │   └── SKILL.md                   # 多模型视觉隔离与 API 网关 4 步诊断树
     └── course-cram-distiller/
