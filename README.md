@@ -4,9 +4,9 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.3.1-0ea5e9?style=flat-square" alt="Version 3.3.1"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.4.0-0ea5e9?style=flat-square" alt="Version 3.4.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/static_prompt-~2.5k--5.3k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
+  <img src="https://img.shields.io/badge/static_prompt-~2.6k--5.2k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
   <img src="https://img.shields.io/badge/python-%E2%89%A53.10_stdlib_only-334155?style=flat-square" alt="Python >= 3.10 Stdlib Only">
 </p>
 
@@ -23,7 +23,7 @@
 
 </div>
 
-> **专为中文毕业论文的真实约束（GB/T 7714 国标、知网题录、问卷星数据、学校 Word 模板）而建的 0→1 一体化 Agent Skill，不是通用英文论文提示词的翻译。** 把 **选题聚焦与真实文献核验（GB/T 7714 / APA 7）→ 反防御性论证大纲 → 数据剖析与零依赖出版级科研图表/三线表 → 分章撰写与字数配额门禁 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏 Word（`.docx`）模板组装/精修与答辩反制卡** 收束进一套 **极轻总控路由 + 外置状态机 + 4 个零依赖 Python（≥ 3.10）脚本** 的工程闭环。
+> **专为中文毕业论文的真实约束（GB/T 7714 国标、知网题录、问卷星数据、学校 Word 模板）而建的 0→1 一体化 Agent Skill，不是通用英文论文提示词的翻译。** 把 **选题聚焦与真实文献核验（GB/T 7714 / APA 7 / IEEE）→ 反防御性论证大纲 → 数据剖析与零依赖出版级科研图表/三线表 → 分章撰写与字数配额门禁 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏 Word（`.docx`）模板组装/精修与答辩反制卡** 收束进一套 **极轻总控路由 + 外置状态机 + 4 个零依赖 Python（≥ 3.10）脚本** 的工程闭环。
 
 ---
 
@@ -34,7 +34,7 @@
 | 常见痛点 | 传统做法 / 散装 Skill | Paper OS（本项目） |
 | :--- | :--- | :--- |
 | **工具东拼西凑** | 查文献、画图、写正文、审稿、去 AI 味、排 Word 各自一套风格，前后脱节 | **单一入口、6 阶段无缝衔接**，支持从 0 起步或**任意阶段中途切入** |
-| **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` 68 行 + 单阶段互斥加载（实测静态指令共 11.7–15.5 KB，约 2.5k–5.3k Token）+ `state.json`（含 `key_stats` 与分章字数配额）跨窗续跑 + 脚本摘要回传，**设计目标将单轮有效工作上下文控制在 4k–12k Token** |
+| **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` 68 行 + 单阶段互斥加载（实测静态指令共 11.5–14.1 KB，约 2.6k–5.2k Token）+ `state.json`（含 `key_stats` 与分章字数配额）跨窗续跑 + 脚本摘要回传，**设计目标将单轮有效工作上下文控制在 4k–12k Token** |
 | **AI 瞎编文献与数据** | 默写假 DOI、捏造“效率提升 42%”装具体 | **零造假铁律 + 脚本硬核验**：`verify_refs.py` 联网只读直查真实 DOI；`docx_audit.py` 自动拦截任何丢失或编造数字 |
 | **科研画图踩坑翻车** | 小样本画裸均值柱、饼图、双 Y 轴、中文成方框 `□□□` | **先剖析数据再直接出图**：`profile_data.py` 自动拦截错误图型与问卷质量问题，`render_chart.py` 零依赖直出出版级矢量 SVG（柱/抖动/折线/散点回归/相关热力图），另附 Nature / 中文核心 matplotlib 模板 |
 | **学校 Word 模板一改全乱** | 转 Markdown 再 Pandoc 覆写，毁坏封面、分节页码与页眉页脚 | **OOXML Run 级原地精修**（含无 `python-docx` 纯标准库兜底）+ SVG 矢量直入 Word + 终稿结构/数字/图表引用全自动双验收 |
@@ -59,7 +59,7 @@
 ## 六阶段全流程
 
 <p align="center">
-  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
+  <img src="./examples/figures/workflow_0to1_zh.svg" alt="Paper OS 论文从 0 到 1 工程级全流程架构图（任意阶段切入、三道人工确认门禁、state.json 状态机总线与四脚本底座）" width="100%">
 </p>
 
 无需按部就班从头走起——Agent 会根据你的输入自动判断切入点，且**仅加载当前阶段对应的 1 份参考手册**：
@@ -213,7 +213,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 | **Round 4** | [Issue #4](https://github.com/changhe577-svg/paper-os/issues/4) | 0→1 完整本科论文模拟跑暴露 **4 个阶段衔接缺口 + 4 项细节**：`embed-svg` 矢量直入 Word、`--export-dims` 维度分直连绘图、草稿组装防重复表题规范、`word-count` 字数门禁与口径一致性标注 |
 | **Round 5** | [Issue #7](https://github.com/changhe577-svg/paper-os/issues/7) | 一次性全量深挖 **P0 × 7 + P1 × 30 + P2 批量加固**：四脚本统一 `--out` 覆写输入保护、Zip Bomb 上限、SVG `<script>`/外部引用清洗、`.xlsx` 1904/`t="n"` 日期/缺失表/隐藏表/公式/合并单元格、量表越界与重项拦截、SPSS 偏度、隐私列零泄露、`scatter`/`line` `clipPath` 与缺口断开、全量门禁与 6 节点 CI（含 Python 3.13 + Action SHA 固定） |
 
-> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **71 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图可通过 `scripts/generate_showcase.py` 一键复现**。
+> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖，共享 `_common.py` 安全底座）** + **72 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图与双语 0→1 流程图均可通过 `scripts/generate_showcase.py` 一键复现**。
 
 ---
 
@@ -232,9 +232,9 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 
 | 加载单元 | 实测行数 / 上限 | 实测 UTF-8 体积 | 实测字符数 | 估算 Token 区间 | 加载策略 |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| `SKILL.md`（总控路由） | 68 / 120 | 6.7 KB | 3,896 | ~1.5k–2.3k | 常驻 |
-| `references/01`–`06`（单份手册） | 51–130 / 160 | 5.0–8.8 KB | 2,254–6,238 | ~1.1k–3.0k | **每阶段互斥加载 1 份** |
-| **单阶段静态指令合计** | **119–198** | **11.7–15.5 KB** | **6,150–10,134** | **~2.5k–5.3k** | 实测静态底座 |
+| `SKILL.md`（总控路由） | 68 / 120 | 6.6 KB | 3,903 | ~1.5k–2.4k | 常驻 |
+| `references/01`–`06`（单份手册） | 51–107 / 160 | 4.9–7.5 KB | 2,254–4,833 | ~1.1k–2.8k | **每阶段互斥加载 1 份** |
+| **单阶段静态指令合计** | **119–175** | **11.5–14.1 KB** | **6,157–8,736** | **~2.6k–5.2k** | 实测静态底座 |
 | `state.json` + 脚本摘要 + 单章切片 | — | ~4–12 KB | — | ~1.8k–7.0k | 按需动态工作负载（设计目标） |
 
 ---
@@ -244,20 +244,21 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 全部脚本仅依赖 **Python ≥ 3.10 标准库**（无需安装 `python-docx`、`pandas`、`matplotlib`、`requests` 即可开箱运行，CI 在 Ubuntu Python 3.10–3.13 + Windows 3.12 + macOS 3.12 六节点矩阵持续验证）。**安全与读写边界**：所有脚本**绝不修改任何输入文件**（全线 `--out` / `--export-dims` 强制拒绝同路径覆写输入，另支持 `--no-clobber` 防误覆写已有文件）；联网仅限 `verify_refs.py` 的 `check-doi` / `search-title` 对 Crossref / OpenAlex 公开学术 API 做只读查询（默认不发送任何个人邮箱，建议自填 `--mailto 你的邮箱` 或设环境变量 `PAPER_OS_MAILTO` 进入礼貌池），其余全部子命令与脚本 100% 离线运行：
 
 ```bash
-# 1. 文献真伪核验（search-title 仅适用精确题名反查 DOI；import-bib 仅审字段完整性、不核验中文文献真伪）
+# 1. 文献真伪核验（6 并发+7 天本地缓存，支持 gbt7714 / apa7 / ieee / bibtex；import-bib 仅审字段完整性、不核验中文真伪）
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714 --mailto you@example.edu
-python skills/paper-os/scripts/verify_refs.py import-bib cnki_export.ris --style gbt7714 --out paper_workspace/refs_imported.json
+python skills/paper-os/scripts/verify_refs.py import-bib cnki_export.ris --style ieee --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. CSV/TSV/XLSX 剖析 + 问卷质量体检 + Cronbach α（支持 -Q3 反向反转 & --export-dims 导出维度分直连绘图）
+# 2. CSV/TSV/XLSX 流式剖析 + 问卷质量体检 + Cronbach α（支持 -Q3 反向反转 & --export-dims 导出维度分直连绘图）
 python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "满意度=Q1,Q2,-Q3" --export-dims paper_workspace/03_figures/dims.csv --out paper_workspace/data_profile.json
 
-# 3. 零依赖出版级矢量科研图表（SVG：bar / strip / line / scatter / heatmap，标注样本口径对齐正文）
+# 3. 零依赖出版级矢量科研图表（SVG：bar / strip / line / scatter / heatmap，大样本自动确定性抽样防爆体积）
 python skills/paper-os/scripts/render_chart.py bar     survey.xlsx --x 分组 --y 满意度 --error ci95 --out paper_workspace/03_figures/fig1_bar.svg
 python skills/paper-os/scripts/render_chart.py scatter paper_workspace/03_figures/dims.csv --x 服务质量 --y 满意度 --out paper_workspace/03_figures/fig2_scatter.svg
 python skills/paper-os/scripts/render_chart.py heatmap survey.xlsx --cols Q1,Q2,Q3,Q4 --out paper_workspace/03_figures/fig3_corr.svg
 
-# 4. Word（.docx）体检、SVG 矢量嵌入（svgBlip + PNG 兜底）、字数配额门禁（±20%）与改后双验收
+# 4. Word（.docx）OOXML 原地 patch 精修、SVG 矢量嵌入（svgBlip + PNG 兜底）、字数配额门禁（±20%）与改后双验收
+python skills/paper-os/scripts/docx_audit.py patch thesis.docx --edits paper_workspace/edits.json --out thesis_patched.docx
 python skills/paper-os/scripts/docx_audit.py embed-svg thesis.docx paper_workspace/03_figures/fig1_bar.svg --replace-marker "【插图：图1】" --caption "图 1 满意度对比" --out thesis_with_fig.docx
 python skills/paper-os/scripts/docx_audit.py word-count paper_workspace/state.json --sync-state
 python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allow-placeholder XXX
@@ -354,23 +355,24 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ├── .github/workflows/validate.yml                   # CI 6 节点矩阵（Ubuntu 3.10–3.13 + Win/macOS 3.12，Action SHA 固定）
 ├── assets/
 │   ├── hero-banner.jpg                              # 16:9 仓库主视觉（已优化压缩）
-│   ├── workflow-showcase.jpg                        # 16:9 论文工艺视觉图（已优化压缩）
+│   ├── workflow-showcase.jpg                        # 16:9 论文工艺概念视觉图（保留备用）
 │   └── qq-group-qr.jpg                              # Paper OS QQ 交流群二维码
 ├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
 ├── examples/
 │   ├── end-to-end-walkthrough.md                    # Stage 1–6 全链路实跑样例与真实脚本输出
 │   ├── data/                                        # 可复现模拟演示数据（CSV / XLSX / DOCX）
-│   └── figures/                                     # 5 张科研矢量 SVG + 4 张苹果风终端演示卡 + 去 AI 味对比图
+│   └── figures/                                     # 双语 0→1 流程图 + 5 张科研 SVG + 4 张终端演示卡 + 去 AI 味对比图
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本（自动修剪备份、排除 __pycache__）
-│   ├── generate_showcase.py                         # 一键复现 5 张科研图与 4 张苹果风终端演示卡
-│   └── validate_repo.py                             # 全仓门禁校验（预算、锚点、徽章、清单、测试数、隐私全检）
+│   ├── generate_showcase.py                         # 一键复现 5 张科研图、4 张苹果风终端卡与双语 0→1 工程流程图
+│   └── validate_repo.py                             # 全仓门禁校验（预算、锚点、契约、清单、测试数、隐私全检）
 ├── tests/
-│   ├── test_docx_audit.py                           # docx_audit.py + 图表编号 + 占位符分级 + stdlib 改写测试
-│   ├── test_profile_data.py                         # profile_data.py 编码/问卷质量/Cronbach α 反向计分测试
-│   ├── test_render_chart.py                         # render_chart.py 5 种出版级 SVG 图型回归测试
-│   ├── test_repo_and_install.py                     # 仓库一致性、多端清单、CI 矩阵与跨平台安装备份测试
-│   └── test_verify_refs.py                          # verify_refs.py 离线审计/知网导入 + Mock API 核验测试
+│   ├── test_docx_audit.py                           # docx_audit.py + patch/图表编号/占位符分级/双验收测试
+│   ├── test_invariants.py                           # 跨脚本属性与不变量测试（数值守恒、流式等价、抽样守恒等）
+│   ├── test_profile_data.py                         # profile_data.py 流式 XLSX/问卷质量/Cronbach α 反向计分测试
+│   ├── test_render_chart.py                         # render_chart.py 5 种出版级 SVG 图型与抽样回归测试
+│   ├── test_repo_and_install.py                     # 仓库一致性、流程图、多端清单、CI 矩阵与跨平台安装备份测试
+│   └── test_verify_refs.py                          # verify_refs.py 离线审计/知网导入/IEEE + Mock 并发缓存核验测试
 └── skills/paper-os/
     ├── SKILL.md                                     # 极简总控路由协议（≤ 120 行）
     ├── references/
@@ -379,12 +381,13 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
     │   ├── 03-figures-and-tables.md                 # Stage 3: 数据选图拦截、零依赖出图、样式与三线表
     │   ├── 04-drafting-and-voice.md                 # Stage 4: 分章切片写作、风格校准与双语摘要
     │   ├── 05-review-and-de-ai.md                   # Stage 5: 三视角盲审 + 18 类去 AI 味图谱
-    │   └── 06-docx-and-defense.md                   # Stage 6: OOXML 双路径精修、验收与答辩反制卡
+    │   └── 06-docx-and-defense.md                   # Stage 6: OOXML 原地 patch、双验收与答辩反制卡
     └── scripts/
-        ├── verify_refs.py                           # 零依赖文献真伪核验、知网导入与交叉引用审计
-        ├── profile_data.py                          # 零依赖数据剖析、问卷信度与科研选图顾问
+        ├── _common.py                               # 零依赖共享安全防护、OOXML 解析与稀疏矩阵内积底座
+        ├── verify_refs.py                           # 零依赖文献真伪核验（6 并发+缓存）、知网导入与引用审计
+        ├── profile_data.py                          # 零依赖流式数据剖析、问卷信度与科研选图顾问
         ├── render_chart.py                          # 零依赖出版级矢量科研图表（SVG）生成器
-        └── docx_audit.py                            # 零依赖 .docx 体检、图表核查与双验收
+        └── docx_audit.py                            # 零依赖 .docx 体检、原地 patch、SVG 嵌入与双验收
 ```
 
 ---

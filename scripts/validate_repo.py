@@ -9,7 +9,7 @@ paper-os 全仓一致性与低上下文预算硬门禁校验器（纯标准库�
 4. 4 份多端插件清单（Claude / Codex / Cursor）JSON 合法、核心字段与版本号严格一致、引用路径有效；
 5. 全部 Markdown 相对链接（./...）与文档内标题锚点（#...）零断链；
 6. README / README.en 徽章版本号、CHANGELOG 条目、dist/prompt-lite.md 同步与测试数量真实性校验；
-7. assets/ 主图与 examples/figures/ 全套 10 张展示 SVG 合法且不过期（含口径注脚与 clipPath）；
+7. assets/ 主图与 examples/figures/ 全套 12 张展示 SVG（含双语 0→1 工程流程图）合法且不过期；
 8. 全仓文本及 .docx/.xlsx 内部 XML 零本机用户路径、密钥、明文凭据或隐私泄露。
 """
 
@@ -68,6 +68,8 @@ EXPECTED_SHOWCASE_SVGS = [
     "term_docx_audit.svg",
     "term_render_chart.svg",
     "deai_before_after.svg",
+    "workflow_0to1_zh.svg",
+    "workflow_0to1_en.svg",
 ]
 
 
@@ -193,14 +195,19 @@ def check_scripts_syntax() -> None:
     print(f"[OK] {len(EXPECTED_SCRIPTS)} 个零依赖核心脚本 + {len(SHARED_MODULES)} 个共享底座语法编译与无默认邮箱检查全部通过 ({', '.join(all_py)})")
 
 
-def check_docs_code_contract() -> None:
-    """文档-代码契约门禁：自动核验文档宣称的引用格式、子命令、内嵌脚本下沉与双平台安装目标一致。"""
+def check_docs_code_contract(expected_version: str) -> None:
+    """文档-代码契约门禁：自动核验文档宣称的引用格式、脚本版本号、子命令、内嵌脚本下沉与双平台安装目标一致。"""
     scripts_dir = SKILL_DIR / "scripts"
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     import docx_audit  # noqa: E402
     import render_chart  # noqa: E402
     import verify_refs  # noqa: E402
+
+    # 0. verify_refs.SCRIPT_VERSION 与 SKILL.md 版本号必须同步
+    script_ver = getattr(verify_refs, "SCRIPT_VERSION", "")
+    if script_ver != expected_version:
+        fail(f"verify_refs.SCRIPT_VERSION ({script_ver}) != SKILL.md version ({expected_version})")
 
     # 1. 文档宣称支持 IEEE，脚本必须真实支持 gbt7714/apa7/ieee/bibtex
     expected_styles = {"gbt7714", "apa7", "ieee", "bibtex"}
@@ -414,6 +421,23 @@ def check_visual_assets() -> None:
         if name == "fig5_heatmap_corr.svg":
             if "成对完整样本" not in txt:
                 fail("examples/figures/fig5_heatmap_corr.svg 已过期（缺少样本口径注脚），请运行 scripts/generate_showcase.py 重新生成")
+        if name in {"workflow_0to1_zh.svg", "workflow_0to1_en.svg"}:
+            for req in (
+                "STAGE 1",
+                "STAGE 2",
+                "STAGE 3",
+                "STAGE 4",
+                "STAGE 5",
+                "STAGE 6",
+                "paper_workspace/state.json",
+                "verify_refs.py",
+                "profile_data.py",
+                "render_chart.py",
+                "docx_audit.py",
+                'markerUnits="userSpaceOnUse"',
+            ):
+                if req not in txt:
+                    fail(f"examples/figures/{name} 缺少关键架构元素: {req}")
 
     print(f"[OK] {len(EXPECTED_VISUALS)} 张视觉配图与 {len(EXPECTED_SHOWCASE_SVGS)} 张展示 SVG 均有效且与当前版本同步")
 
@@ -464,7 +488,7 @@ def main() -> int:
     check_single_skill_focus()
     check_references_and_budget()
     check_scripts_syntax()
-    check_docs_code_contract()
+    check_docs_code_contract(version)
     check_plugin_manifests(version)
     check_visual_assets()
     check_markdown_links_and_anchors()

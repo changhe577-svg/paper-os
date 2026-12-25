@@ -4,9 +4,9 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.3.1-0ea5e9?style=flat-square" alt="Version 3.3.1"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.4.0-0ea5e9?style=flat-square" alt="Version 3.4.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/static_prompt-~2.5k--5.3k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
+  <img src="https://img.shields.io/badge/static_prompt-~2.6k--5.2k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
   <img src="https://img.shields.io/badge/python-%E2%89%A53.10_stdlib_only-334155?style=flat-square" alt="Python >= 3.10 Stdlib Only">
 </p>
 
@@ -34,7 +34,7 @@ The hardest part of shipping a defense-ready thesis is never "finding another pr
 | Pain Point | Fragmented Prompts / Loose Skills | Paper OS |
 | :--- | :--- | :--- |
 | **Disconnected tools** | Separate prompts for citations, charts, drafting, review, de-AI, and Word formatting drift out of sync | **Single entry point, 6 seamless stages** — start from 0 or **jump in at any stage** |
-| **Context explosion** | Giant monolithic rules + single endless chat bloat past 100k+ tokens and lose coherence | **4-layer low-context architecture**: 68-line `SKILL.md` + mutually exclusive stage guides (measured static prompt 11.7–15.5 KB, ~2.5k–5.3k tokens) + external `state.json` + compact script summaries (**design target: 4k–12k tokens/turn**) |
+| **Context explosion** | Giant monolithic rules + single endless chat bloat past 100k+ tokens and lose coherence | **4-layer low-context architecture**: 68-line `SKILL.md` + mutually exclusive stage guides (measured static prompt 11.5–14.1 KB, ~2.6k–5.2k tokens) + external `state.json` + compact script summaries (**design target: 4k–12k tokens/turn**) |
 | **Fabricated refs & numbers** | Hallucinated DOIs or invented "+42% gain" claims | **Zero-fabrication rule + script hard gates**: `verify_refs.py` verifies real DOIs read-only; `docx_audit.py` blocks lost or fabricated numbers |
 | **Chart pitfalls** | Bare mean bars on small n, pie charts, dual Y-axes, broken CJK glyphs (`□□□`) | **Profile-first + direct stdlib SVG**: `profile_data.py` blocks bad charts & catches survey junk; `render_chart.py` renders 5 publication SVG chart types with zero dependencies |
 | **Broken university `.docx` templates** | Markdown → Pandoc round-trip destroys covers, section page numbers, headers & footers | **In-place OOXML Run-level patching** (with pure-stdlib fallback) + sanitized SVG vector embedding (`svgBlip`) + automated structure/number/citation verification |
@@ -57,7 +57,7 @@ The hardest part of shipping a defense-ready thesis is never "finding another pr
 ## 6-Stage Lifecycle (Start at 0 or Jump In Anywhere)
 
 <p align="center">
-  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
+  <img src="./examples/figures/workflow_0to1_en.svg" alt="Paper OS End-to-End 0-to-1 Engineering Workflow Architecture (Jump-in router, 3 human gates, state.json bus, and 4 stdlib scripts)" width="100%">
 </p>
 
 | Stage | Entry Signal | Mutually Exclusive Reference | Zero-Dependency Script | Artifact |
@@ -198,7 +198,7 @@ Every major improvement was stress-tested, reproduced with TDD tests, and docume
 - **[Issue #4](https://github.com/changhe577-svg/paper-os/issues/4)**: 4 end-to-end stage handoff gaps (`embed-svg`, `--export-dims`, Markdown→template assembly rules, `word-count` quota gate) + 4 scope & consistency refinements.
 - **[Issue #7](https://github.com/changhe577-svg/paper-os/issues/7)**: Comprehensive deep audit (**7 P0 + 30 P1 + P2 hardening**) — universal `--out` input-overwrite protection, Zip Bomb limits, SVG script/external-image sanitization, `.xlsx` 1904/`t="n"` dates, missing-sheet/hidden-sheet/merged-cell/formula handling, scale duplicate/out-of-range blocking, SPSS unbiased skewness, zero-leak PII isolation, `scatter`/`line` `clipPath` & gap breaks, expanded repo validator & SHA-pinned 6-node CI (incl. Python 3.13).
 
-Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **71 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase regeneration (`scripts/generate_showcase.py`).
+Backed by **4 stdlib-only Python (≥ 3.10) scripts (sharing `_common.py`)**, **72 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase & bilingual workflow regeneration (`scripts/generate_showcase.py`).
 
 ---
 
@@ -206,7 +206,7 @@ Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **71 automated regression
 
 Long paper workflows often collapse once context snowballs past 80k–150k tokens. `paper-os` enforces a 4-layer anti-bloat design:
 
-1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-os/SKILL.md) stays **≤ 120 lines** (68 lines, 6.7 KB); each stage reference (`01..06`) stays **≤ 160 lines** (5.0–8.8 KB) and loads **mutually exclusively**.
+1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-os/SKILL.md) stays **≤ 120 lines** (68 lines, 6.6 KB); each stage reference (`01..06`) stays **≤ 160 lines** (4.9–7.5 KB) and loads **mutually exclusively**.
 2. **External State Machine (`paper_workspace/state.json`)**: Under 1.5 KB; records stage, RQs, `key_stats`, `target_words`, chapter status, and unresolved placeholders so you can `/compact` or open a fresh session at any stage boundary without carrying prior chat bloat.
 3. **Chapter-Sliced Drafting & Isolated Review**: Drafts load only the current chapter outline, a 200-word handoff summary from the prior chapter, and chapter-local citations; blind review and de-AI run in clean contexts.
 4. **Compact-First Local Scripts**: Heavy CSV/XLSX math, citation API lookups, SVG figure rendering, and OOXML inspection execute locally in Python, printing concise summaries (≤ 40 lines) while writing full JSON/SVG outputs via `--out`.
@@ -215,9 +215,9 @@ Long paper workflows often collapse once context snowballs past 80k–150k token
 
 | Load Unit | Measured Lines / Cap | Measured UTF-8 Size | Measured Chars | Est. Token Range | Loading Policy |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| `SKILL.md` (Router) | 68 / 120 | 6.7 KB | 3,896 | ~1.5k–2.3k | Always loaded |
-| `references/01`–`06` (Single Stage) | 51–130 / 160 | 5.0–8.8 KB | 2,254–6,238 | ~1.1k–3.0k | **Mutually exclusive (1 per stage)** |
-| **Static Prompt Total / Stage** | **119–198** | **11.7–15.5 KB** | **6,150–10,134** | **~2.5k–5.3k** | Measured static base |
+| `SKILL.md` (Router) | 68 / 120 | 6.6 KB | 3,903 | ~1.5k–2.4k | Always loaded |
+| `references/01`–`06` (Single Stage) | 51–107 / 160 | 4.9–7.5 KB | 2,254–4,833 | ~1.1k–2.8k | **Mutually exclusive (1 per stage)** |
+| **Static Prompt Total / Stage** | **119–175** | **11.5–14.1 KB** | **6,157–8,736** | **~2.6k–5.2k** | Measured static base |
 | `state.json` + Script Summary + Single Chapter | — | ~4–12 KB | — | ~1.8k–7.0k | Dynamic working budget (design target: **4k–12k tokens/turn**) |
 
 ---
@@ -227,20 +227,21 @@ Long paper workflows often collapse once context snowballs past 80k–150k token
 All tools require **Python ≥ 3.10 standard library only** (no `python-docx`, `pandas`, `matplotlib`, or `requests` required; CI-verified across Ubuntu Python 3.10–3.13 + Windows 3.12 + macOS 3.12). **I/O & Network Scope**: scripts **never modify input files** (all `--out` / `--export-dims` targets reject resolved-path input overwrites and support `--no-clobber`); network access is limited to read-only queries against public Crossref / OpenAlex APIs in `verify_refs.py` (no personal email is sent by default; custom non-official `--api-base` blocks sending `api_key` unless explicitly permitted).
 
 ```bash
-# 1. Verify DOIs (Crossref), exact-title lookup (search-title), CNKI/Zotero .bib/.ris field audit (import-bib; completeness only), and .docx citation checks
+# 1. Verify DOIs (6x concurrent + 7d local cache; supports gbt7714 / apa7 / ieee / bibtex), CNKI/Zotero .bib/.ris field audit, and .docx citation checks
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7 --mailto you@example.edu
-python skills/paper-os/scripts/verify_refs.py import-bib references.ris --style gbt7714 --out paper_workspace/refs_imported.json
+python skills/paper-os/scripts/verify_refs.py import-bib references.ris --style ieee --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. Profile CSV/TSV/XLSX with Cronbach's alpha (-Q3 reverse-scoring) & --export-dims CSV (retaining outcome vars) for direct plotting
+# 2. Stream-profile CSV/TSV/XLSX with Cronbach's alpha (-Q3 reverse-scoring) & --export-dims CSV (retaining outcome vars) for direct plotting
 python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "Satisfaction=Q1,Q2,-Q3" --export-dims paper_workspace/03_figures/dims.csv --out paper_workspace/data_profile.json
 
-# 3. Render publication-ready vector SVG figures (bar / strip / line / scatter / heatmap) with explicit sample-basis annotations
+# 3. Render publication-ready vector SVG figures (bar / strip / line / scatter / heatmap) with automatic safe downsampling on large scatters
 python skills/paper-os/scripts/render_chart.py bar     survey.xlsx --x group --y score --error ci95 --out paper_workspace/03_figures/fig1_bar.svg
 python skills/paper-os/scripts/render_chart.py scatter paper_workspace/03_figures/dims.csv --x Quality --y Satisfaction --out paper_workspace/03_figures/fig2_scatter.svg
 python skills/paper-os/scripts/render_chart.py heatmap survey.xlsx --cols Q1,Q2,Q3,Q4 --out paper_workspace/03_figures/fig3_corr.svg
 
-# 4. Embed sanitized SVG into .docx (svgBlip + PNG fallback), enforce word-count quota (±20%), and run dual verification
+# 4. Run-level OOXML patching, sanitized SVG embedding (svgBlip + PNG fallback), word-count quota (±20%), and dual verification
+python skills/paper-os/scripts/docx_audit.py patch thesis.docx --edits paper_workspace/edits.json --out thesis_patched.docx
 python skills/paper-os/scripts/docx_audit.py embed-svg thesis.docx paper_workspace/03_figures/fig1_bar.svg --replace-marker "【插图：图1】" --caption "Fig 1 Comparison" --out thesis_with_fig.docx
 python skills/paper-os/scripts/docx_audit.py word-count paper_workspace/state.json --sync-state
 python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allow-placeholder XXX
@@ -327,21 +328,21 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ├── LICENSE                                          # MIT License
 ├── .claude-plugin/ | .codex-plugin/ | .cursor-plugin/
 ├── .github/workflows/validate.yml                   # 6-node CI (Ubuntu 3.10–3.13 + Win/macOS 3.12, SHA-pinned)
-├── assets/                                          # Optimized hero/workflow banners & community QR
+├── assets/                                          # Hero banner, preserved concept artwork & community QR
 ├── dist/prompt-lite.md                              # Single-file web chat paste edition
 ├── examples/
 │   ├── end-to-end-walkthrough.md                    # Full Stage 1–6 walkthrough using real repo demo files
 │   ├── data/                                        # Synthetic demo CSV / XLSX / DOCX datasets
-│   └── figures/                                     # 5 SVG charts + 4 Apple-style terminal cards + de-AI card
+│   └── figures/                                     # Bilingual 0→1 workflow SVGs + 5 charts + 4 terminal cards + de-AI card
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # Cross-platform safe installers (aligned defaults & pruning)
-│   ├── generate_showcase.py                         # One-command generator for all 5 charts & 4 terminal cards
-│   └── validate_repo.py                             # Full repo gate (budget, anchors, manifests, tests, PII)
-├── tests/                                           # 71 stdlib-only regression & invariant tests across 6 suites
+│   ├── generate_showcase.py                         # One-command generator for charts, terminal cards & bilingual workflow SVGs
+│   └── validate_repo.py                             # Full repo gate (budget, anchors, contracts, manifests, tests, PII)
+├── tests/                                           # 72 stdlib-only regression & invariant tests across 6 suites
 └── skills/paper-os/
     ├── SKILL.md                                     # Minimal router protocol (≤ 120 lines)
     ├── references/01..06-*.md                       # 6 mutually exclusive stage guides (each ≤ 160 lines)
-    └── scripts/                                     # 4 stdlib-only Python (>=3.10) tools
+    └── scripts/                                     # Shared _common.py + 4 stdlib-only Python (>=3.10) tools
 ```
 
 ---

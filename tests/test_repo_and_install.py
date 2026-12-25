@@ -327,6 +327,35 @@ class TestRepoAndInstall(unittest.TestCase):
             self.assertTrue((inst / "SKILL.md").is_file())
             self.assertEqual(list(inst.rglob("__pycache__")), [])
 
+    # --- v3.4.0: 双语 0→1 工程级矢量流程图合法性、关键元素与双语 README 引用校验 ---
+    def test_workflow_0to1_svgs_valid_and_referenced(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
+        self.assertIn("./examples/figures/workflow_0to1_zh.svg", readme_zh)
+        self.assertIn("./examples/figures/workflow_0to1_en.svg", readme_en)
+        # 确认原有概念图资产完整保留
+        self.assertTrue((ROOT / "assets" / "workflow-showcase.jpg").is_file())
+
+        for fname in ("workflow_0to1_zh.svg", "workflow_0to1_en.svg"):
+            svg_path = ROOT / "examples" / "figures" / fname
+            self.assertTrue(svg_path.is_file(), f"缺少双语流程图: {fname}")
+            txt = svg_path.read_text(encoding="utf-8")
+            root = ET.fromstring(txt)
+            self.assertTrue(root.tag.endswith("svg"))
+            for token in (
+                "STAGE 1",
+                "STAGE 6",
+                "paper_workspace/state.json",
+                "verify_refs.py",
+                "profile_data.py",
+                "render_chart.py",
+                "docx_audit.py",
+                'markerUnits="userSpaceOnUse"',
+            ):
+                self.assertIn(token, txt, f"{fname} 缺少关键元素: {token}")
+
 
 if __name__ == "__main__":
     unittest.main()

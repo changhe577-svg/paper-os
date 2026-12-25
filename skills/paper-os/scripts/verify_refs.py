@@ -70,7 +70,7 @@ from typing import Any
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
 TRUSTED_OPENALEX_HOSTS = {"api.openalex.org", "localhost"}
-SCRIPT_VERSION = "3.3.1"
+SCRIPT_VERSION = "3.4.0"
 REPO_URL = "https://github.com/changhe577-svg/paper-os"
 USER_AGENT = f"paper-os/{SCRIPT_VERSION} ({REPO_URL})"
 DOI_CACHE_TTL_SEC = 7 * 86400

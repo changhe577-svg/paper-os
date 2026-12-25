@@ -8,7 +8,7 @@ labels: bug
 ## 环境信息
 - 操作系统（Windows / macOS / Linux）：
 - Python 版本（`python --version`）：
-- Commit / 版本号（如 `v3.3.0`）：
+- Commit / 版本号（如 `v3.4.0`）：
 
 ## 复现命令与最小输入
 > 请提供脱敏/模拟数据，切勿上传包含真实个人隐私或未发表论文原稿的文件。
