@@ -155,6 +155,36 @@ class TestRepoAndInstall(unittest.TestCase):
         found_markers = list(backup_root.rglob("USER_CUSTOM_NOTE.txt")) if backup_root.exists() else []
         self.assertTrue(len(found_markers) >= 1, "PowerShell 二次覆盖安装未在备份目录保留旧文件")
 
+    # --- Issue #2 #2/#3/#4/#5/#7: 无硬编码默认邮箱 / Python>=3.10 / 口径准确 / prompt-lite 同步 / CI 矩阵 ---
+    def test_issue2_docs_scripts_and_ci_hygiene(self) -> None:
+        # 1) 脚本源码绝不得硬编码作者个人邮箱
+        scripts_dir = ROOT / "skills" / "paper-os" / "scripts"
+        for py in scripts_dir.glob("*.py"):
+            src = py.read_text(encoding="utf-8")
+            self.assertNotIn("changhe577@gmail.com", src, f"{py.name} 不得硬编码作者个人邮箱")
+            self.assertIn("sys.version_info < (3, 10)", src, f"{py.name} 缺少 Python >= 3.10 显式版本检查")
+
+        # 2) README / README.en / SKILL.md 明确声明 Python >= 3.10，且不使用过头的「全程只读」
+        readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
+        skill_md = (ROOT / "skills" / "paper-os" / "SKILL.md").read_text(encoding="utf-8")
+        for label, txt in (("README.md", readme_zh), ("README.en.md", readme_en), ("SKILL.md", skill_md)):
+            self.assertIn("3.10", txt, f"{label} 须明确声明 Python >= 3.10")
+        self.assertNotIn("全程只读", readme_zh, "README.md 不应使用过头的「全程只读」表述")
+        self.assertNotIn("单轮稳定 4k–12k Token", readme_zh, "README.md 应使用实测估算/设计目标口径")
+        self.assertTrue("设计目标" in readme_zh or "实测" in readme_zh)
+
+        # 3) dist/prompt-lite.md 同步 Cronbach α、知网 .bib/.ris 导入与零依赖出图能力
+        lite = (ROOT / "dist" / "prompt-lite.md").read_text(encoding="utf-8")
+        self.assertIn("Cronbach", lite)
+        self.assertIn("import-bib", lite)
+        self.assertIn("render_chart.py", lite)
+
+        # 4) CI workflow 覆盖 Python 3.10/3.11/3.12 与多平台矩阵
+        wf = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+        for token in ("3.10", "3.11", "3.12", "ubuntu-latest", "windows-latest", "macos-latest"):
+            self.assertIn(token, wf, f"validate.yml 缺少矩阵项: {token}")
+
 
 if __name__ == "__main__":
     unittest.main()

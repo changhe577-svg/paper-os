@@ -303,7 +303,7 @@ class TestDocxAudit(unittest.TestCase):
         r_txt = run_cli("verify", str(orig), str(rev_tbl))
         self.assertIn("T0R0C0P0", r_txt.stdout)
 
-    # --- Issue #15 (P0): 残留占位符【待填】/[待核验]/TODO/XXX 必须阻断 ---
+    # --- Issue #15 (P0): 残留占位符【待填】/[待核验]/TODO/TBD/FIXME 必须阻断 ---
     def test_placeholder_residue_blocked_in_verify_and_scan(self) -> None:
         orig_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>测试论文</w:t></w:r></w:p>
@@ -312,7 +312,7 @@ class TestDocxAudit(unittest.TestCase):
         """
         rev_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>测试论文</w:t></w:r></w:p>
-        <w:p><w:r><w:t>样本量为【待填：有效问卷份数】，结论见文献[待核验]，后续补充 TODO 与 XXX。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>样本量为【待填：有效问卷份数】，结论见文献[待核验]，后续补充 TODO 与 TBD。</w:t></w:r></w:p>
         <w:sectPr/>
         """
         orig = self.tmp_dir / "ph_orig.docx"
@@ -333,6 +333,66 @@ class TestDocxAudit(unittest.TestCase):
         joined = " ".join(vd["failures"])
         self.assertIn("P1", joined)
         self.assertTrue("待填" in joined or "占位" in joined)
+
+    # --- Issue #2 #1: 匿名化 XXX 降为警告、--allow-placeholder 白名单与参考文献区 TODO/XXX 豁免 ---
+    def test_placeholder_anonymization_xxx_and_references_exemption(self) -> None:
+        orig_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商履约案例研究</w:t></w:r></w:p>
+        <w:p><w:r><w:t>本文以 XXX 公司京东旗舰店为案例（企业名称已匿名化处理），分析履约流程。</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] Smith J. TODO: Automated Task Mining in XXX Enterprise Systems[J]. Software, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        rev_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商履约案例研究</w:t></w:r></w:p>
+        <w:p><w:r><w:t>本文以 XXX 公司京东旗舰店为案例（企业名称已匿名化处理），评估履约流程。</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] Smith J. TODO: Automated Task Mining in XXX Enterprise Systems[J]. Software, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        orig = self.tmp_dir / "anon_orig.docx"
+        rev = self.tmp_dir / "anon_rev.docx"
+        build_sample_docx(orig, orig_body)
+        build_sample_docx(rev, rev_body)
+
+        # 1) scan: 匿名化 XXX 不计硬红线；参考文献中的 TODO/XXX 也不计硬红线
+        r_scan = run_cli("scan", str(rev), "--json")
+        self.assertEqual(r_scan.returncode, 0, r_scan.stderr)
+        sd = json.loads(r_scan.stdout)
+        self.assertEqual(sd["scan_meta"]["hard_violations"].get("E4_placeholder_residue", 0), 0)
+
+        # 2) verify: 不应阻断，应 PASS，并在 warnings 中温和提醒复核 XXX
+        r_ver = run_cli("verify", str(orig), str(rev), "--json")
+        self.assertEqual(r_ver.returncode, 0, r_ver.stdout + r_ver.stderr)
+        vd = json.loads(r_ver.stdout)
+        self.assertTrue(vd["passed"])
+        self.assertTrue(any("XXX" in w for w in vd["warnings"]))
+
+        # 3) --allow-placeholder XXX 显式豁免后，scan 与 verify 均完全静默
+        r_scan_allow = run_cli("scan", str(rev), "--allow-placeholder", "XXX", "--json")
+        self.assertEqual(r_scan_allow.returncode, 0, r_scan_allow.stderr)
+        sd_allow = json.loads(r_scan_allow.stdout)
+        self.assertEqual(sd_allow["rule_totals"].get("E4_xxx_notice", 0), 0)
+
+        r_ver_allow = run_cli("verify", str(orig), str(rev), "--allow-placeholder", "XXX", "--json")
+        self.assertEqual(r_ver_allow.returncode, 0, r_ver_allow.stdout + r_ver_allow.stderr)
+        vd_allow = json.loads(r_ver_allow.stdout)
+        self.assertTrue(vd_allow["passed"])
+        self.assertFalse(any("XXX" in w for w in vd_allow["warnings"]))
+
+        # 4) 参考文献区若残留中文 [待核验] / 【待填】，依然必须硬阻断
+        ref_unverified_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商履约案例研究</w:t></w:r></w:p>
+        <w:p><w:r><w:t>本文分析履约流程。</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 张三. 未核验文献[J]. [待核验]</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        ref_unverified = self.tmp_dir / "ref_unverified.docx"
+        build_sample_docx(ref_unverified, ref_unverified_body)
+        r_ref_fail = run_cli("verify", str(ref_unverified), str(ref_unverified), "--json")
+        self.assertEqual(r_ref_fail.returncode, 2, r_ref_fail.stdout)
+        self.assertFalse(json.loads(r_ref_fail.stdout)["checks"]["hygiene_clean"])
 
     # --- Issue #17: 插入/删除段落内容对齐，不误报后续全部段落变动 ---
     def test_content_alignment_insert_paragraph_no_cascade_diff(self) -> None:

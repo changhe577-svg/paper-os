@@ -8,21 +8,35 @@
 
 | 图表类型 | 适用内容 | 首选技术路径 | 产出规格 |
 | :--- | :--- | :--- | :--- |
-| **轨道 1：纯数据统计图** | 组间对比、趋势、分布、相关性、误差棒、多面板实证图 | 先跑 `scripts/profile_data.py` → Python `matplotlib`/`seaborn` | 矢量 PDF/SVG + 300/600 DPI PNG |
+| **轨道 1：纯数据统计图** | 组间对比、趋势、分布、相关性、误差棒、多面板实证图 | 先跑 `scripts/profile_data.py` → 零依赖 `scripts/render_chart.py` 直出出版级 SVG（或进阶 `matplotlib`/`seaborn`） | 矢量 SVG/PDF + 300/600 DPI PNG |
 | **轨道 2：非数据示意图** | 技术路线图、理论框架图、系统架构图、实验流程图 | Mermaid（`.mmd`）或规范矢量 SVG（本机有 `pretty-mermaid` / `svg-diagram` 可直接联动渲染） | 清晰 SVG + 高清 PNG，CJK 零乱码 |
 | **轨道 3：学术三线表** | 描述性统计、回归结果、参数对照、变量定义、文献对比 | Markdown 表 / Word 原生三线表 XML（绝不用截图充当表格！） | 表题在上、底注在下、数字小数点对齐 |
 
 ---
 
-## 二、轨道 1 必经第 1 步：先剖析数据再选图
+## 二、轨道 1 必经第 1 步：先剖析数据与信度，再直接出图（Python ≥ 3.10）
 
-拿到 `.csv` / `.tsv` / `.xlsx`（含问卷星默认导出）数据后，**禁止直接盲画**，先跑零依赖数据剖析与信度体检脚本：
+拿到 `.csv` / `.tsv` / `.xlsx`（含问卷星默认导出）数据后，**禁止直接盲画**，先跑零依赖数据剖析与信度体检脚本（反向计分题支持 `-Q3` 或 `Q3(R)` 自动反转，可选 `--scale-range 1-7` 指定量表上下限）：
 
 ```bash
-python scripts/profile_data.py survey.xlsx --group group_col --scale "服务质量=Q1,Q2,Q3" --scale "满意度=Q4,Q5,Q6" --out paper_workspace/03_figures/data_profile.json
+python scripts/profile_data.py survey.xlsx --group group_col --scale "服务质量=Q1,Q2,-Q3" --scale "满意度=Q4,Q5,Q6(R)" --out paper_workspace/03_figures/data_profile.json
 ```
 
-脚本自动输出紧凑摘要：编码/分隔符与问卷星元数据隔离（IP 隐私告警）、秒填/直线作答/重复答卷质量检测、Likert 数值与文本量表有序分布、**Cronbach's α 信度/CITC 与维度均分相关（含实算 p 值）**，以及**选图推荐与错误图型拦截**。
+脚本绝不修改输入文件，自动输出编码/分隔符与问卷星元数据隔离（IP 隐私告警）、秒填/直线作答/重复答卷质量检测、Likert 分布、**Cronbach's α / CITC（含反向计分自动反转）与维度相关（含实算 p 值）**，以及选图拦截建议。
+
+### 零依赖直接出出版级矢量 SVG（`scripts/render_chart.py`，纯标准库）
+
+无需安装 `matplotlib`，即可直接生成白底黑轴、去顶/右边框、Okabe-Ito 色盲友好配色与中文无乱码矢量 SVG（支持嵌入 Word / WPS / PPT / LaTeX）：
+
+```bash
+python scripts/render_chart.py bar     data.csv --x 分组 --y 退货率 --error sd --out paper_workspace/03_figures/fig1_bar.svg
+python scripts/render_chart.py strip   data.csv --x 分组 --y 配送耗时 --out paper_workspace/03_figures/fig2_strip.svg
+python scripts/render_chart.py line    trend.csv --x 时间 --y 指标 --hue 策略 --error ci95 --out paper_workspace/03_figures/fig3_line.svg
+python scripts/render_chart.py scatter data.csv --x 自变量 --y 因变量 --hue 分组 --out paper_workspace/03_figures/fig4_scatter.svg
+python scripts/render_chart.py heatmap survey.xlsx --cols Q1,Q2,Q3,Q4 --out paper_workspace/03_figures/fig5_corr.svg
+```
+
+> `bar` 检测到任意组 `n < 10` 时自动叠加原始样本散点；`scatter` 自动绘制 OLS 回归线 + 95% 置信区间带并标注实算 `n/r/R²/p`；`heatmap` 默认输出下三角 `RdBu_r` 发散相关矩阵并标显著性星号。如需更复杂的多子图排版或 600 DPI 位图，再选用下方 `matplotlib` 模板。
 
 ### 选图决策速查表
 

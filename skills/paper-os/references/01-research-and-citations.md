@@ -40,17 +40,17 @@
 
 ---
 
-## 四、零依赖文献核验脚本（`scripts/verify_refs.py`）
+## 四、零依赖文献核验脚本（`scripts/verify_refs.py`，Python ≥ 3.10）
 
-使用纯标准库脚本对 DOI / 标题进行真实元数据核验，并直接生成国标/国际规范条目：
+使用纯标准库脚本对 DOI / 标题进行公开学术 API 只读核验（绝不修改输入文件，默认不发送任何个人邮箱；如需进入 OpenAlex / Crossref 礼貌池获取更稳配额，建议通过 `--mailto 你的邮箱` 或环境变量 `PAPER_OS_MAILTO` 传入你自己的联系邮箱）：
 
 ```bash
-# 1. 核验单条或批量 DOI（查询 Crossref / OpenAlex / arXiv，输出紧凑核验摘要）
-python scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+# 1. 核验单条或批量 DOI（只读查询 Crossref，输出紧凑核验摘要）
+python scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714 --mailto you@example.edu
 python scripts/verify_refs.py check-doi --file refs_doi.txt --style gbt7714 --out paper_workspace/refs_verified.json
 
 # 2. 按标题检索匹配候选真实文献（OpenAlex 429 自动降级 Crossref 书目重排 + 低匹配告警）
-python scripts/verify_refs.py search-title "Attention Is All You Need" --style apa7
+python scripts/verify_refs.py search-title "Attention Is All You Need" --style apa7 --mailto you@example.edu
 
 # 3. 离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段完整性与去重（中文无 DOI 首选）
 python scripts/verify_refs.py import-bib cnki_export.ris --style gbt7714 --out paper_workspace/refs_imported.json

@@ -10,29 +10,52 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    name: Validate (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Validate package metadata, context budget, links, visuals and privacy
-        run: python3 -B scripts/validate_repo.py
+        run: python -B scripts/validate_repo.py
 
       - name: Run all zero-dependency regression tests
-        run: python3 -B -m unittest discover -s tests -v
+        run: python -B -m unittest discover -s tests -v
 
-      - name: Verify cross-platform Bash installer dry-run
+      - name: Verify Bash installer dry-run (Unix)
+        if: runner.os != 'Windows'
         run: bash ./scripts/install.sh --target=all
 
+      - name: Verify PowerShell installer dry-run (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/install.ps1 -Target all
+
       - name: Set up Node.js 22
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: List discoverable skills
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: npx --yes skills add . --list

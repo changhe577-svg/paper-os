@@ -1,7 +1,7 @@
 {
   "name": "paper-os",
-  "version": "3.1.0",
-  "description": "All-in-one Chinese/bilingual academic paper workflow skill from 0 to 1, featuring a low-context external state machine and 3 zero-dependency Python scripts.",
+  "version": "3.2.0",
+  "description": "All-in-one Chinese/bilingual academic paper workflow skill from 0 to 1, featuring a low-context external state machine and 4 zero-dependency Python (>=3.10) scripts.",
   "author": {
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "Paper OS",
     "shortDescription": "End-to-end academic paper studio from topic & verified citations to figures, de-AI, and zero-format-loss .docx",
-    "longDescription": "Unifies the full academic paper lifecycle into one lightweight router skill with mutually exclusive stage references, external paper_workspace/state.json resumability, and 3 zero-dependency Python scripts (verify_refs.py, profile_data.py, docx_audit.py).",
+    "longDescription": "Unifies the full academic paper lifecycle into one lightweight router skill with mutually exclusive stage references, external paper_workspace/state.json resumability, and 4 zero-dependency Python (>=3.10) scripts (verify_refs.py, profile_data.py, render_chart.py, docx_audit.py).",
     "category": "Productivity",
     "developerName": "changhe577-svg",
     "websiteUrl": "https://github.com/changhe577-svg/paper-os",

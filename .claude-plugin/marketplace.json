@@ -5,13 +5,13 @@
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"
   },
-  "description": "Paper OS — All-in-one Chinese/bilingual academic paper Agent Skill (0 to 1) with low-context state machine and 3 zero-dependency Python verification tools.",
+  "description": "Paper OS — All-in-one Chinese/bilingual academic paper Agent Skill (0 to 1) with low-context state machine and 4 zero-dependency Python (>=3.10) tools.",
   "plugins": [
     {
       "name": "paper-os",
       "source": "./",
       "description": "Write an academic paper from 0 to 1 with strict low-context budget: topic & verified citations, anti-defensive outline, data profiling & publication figures, sectioned drafting, 3-role blind review, 18-pattern academic de-AI, zero-format-loss .docx patching, and defense kit.",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "license": "MIT",
       "strict": false,
       "skills": [

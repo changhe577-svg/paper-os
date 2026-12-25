@@ -443,6 +443,63 @@ class TestProfileData(unittest.TestCase):
         self.assertNotEqual(bad_sc.returncode, 0)
         self.assertIn("NO_SUCH_COL", bad_sc.stderr)
 
+    # --- Issue #2 #6: --scale 支持 -Q3 / Q3(R) 反向计分自动反转与 --scale-range ---
+    def test_cronbach_alpha_reverse_scored_syntax_and_range(self) -> None:
+        # 1) 5 点量表反向题 Q3 = 6 - Q1（Muse 复现场景）
+        rows5 = ["序号,Q1,Q2,Q3"]
+        vals = [1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 2, 4, 5, 3, 4, 2, 5, 1, 3, 4]
+        for i, v in enumerate(vals, 1):
+            q2 = max(1, min(5, v + (0 if i % 4 else 1)))
+            q3 = 6 - v
+            rows5.append(f"{i},{v},{q2},{q3}")
+        p5 = self.tmp_dir / "rev5.csv"
+        p5.write_text("\n".join(rows5), encoding="utf-8")
+
+        # 未反转时应检出低/负 α 与反向警告
+        r_raw = run_cli(str(p5), "--scale", "满意度=Q1,Q2,Q3", "--json")
+        self.assertEqual(r_raw.returncode, 0, r_raw.stderr)
+        d_raw = json.loads(r_raw.stdout)
+        self.assertLess(d_raw["reliability"]["scales"][0]["cronbach_alpha"], 0.3)
+
+        # 前缀负号 -Q3 自动反转（默认推断 1-5 量表 -> 6 - Q3）
+        r_minus = run_cli(str(p5), "--scale", "满意度=Q1,Q2,-Q3", "--json")
+        self.assertEqual(r_minus.returncode, 0, r_minus.stderr)
+        d_minus = json.loads(r_minus.stdout)
+        sc_m = d_minus["reliability"]["scales"][0]
+        self.assertGreater(sc_m["cronbach_alpha"], 0.90)
+        self.assertEqual(sc_m["reversed_items"], ["Q3"])
+        self.assertEqual(sc_m["scale_range_used"], [1.0, 5.0])
+        self.assertTrue(sc_m["items_detail"][2]["reversed"])
+        self.assertFalse(any("反向计分题未转码" in w for w in d_minus["warnings"]))
+
+        # 后缀 (R) / （R） 同样生效且结果与 -Q3 一致
+        r_paren = run_cli(str(p5), "--scale", "满意度=Q1,Q2,Q3(R)", "--json")
+        self.assertEqual(r_paren.returncode, 0, r_paren.stderr)
+        sc_p = json.loads(r_paren.stdout)["reliability"]["scales"][0]
+        self.assertEqual(sc_p["cronbach_alpha"], sc_m["cronbach_alpha"])
+        self.assertEqual(sc_p["reversed_items"], ["Q3"])
+
+        # 2) 7 点量表显式 --scale-range 1-7（观测值故意不触达 7，检验显式范围精确反转 8 - x）
+        rows7 = ["序号,A1,A2,A3"]
+        vals7 = [2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 3, 4, 5, 6, 4, 5]
+        for i, v in enumerate(vals7, 1):
+            rows7.append(f"{i},{v},{v},{8 - v}")
+        p7 = self.tmp_dir / "rev7.csv"
+        p7.write_text("\n".join(rows7), encoding="utf-8")
+        r7 = run_cli(str(p7), "--scale", "感知有用性=A1,A2,-A3", "--scale-range", "1-7", "--json")
+        self.assertEqual(r7.returncode, 0, r7.stderr)
+        sc7 = json.loads(r7.stdout)["reliability"]["scales"][0]
+        self.assertGreater(sc7["cronbach_alpha"], 0.99)
+        self.assertEqual(sc7["scale_range_used"], [1.0, 7.0])
+        self.assertEqual(sc7["scale_range_source"], "explicit")
+        # 均值应等于 A1 均值（因 8 - (8 - v) == v）
+        self.assertAlmostEqual(sc7["composite_stats"]["mean"], sum(vals7) / len(vals7), places=3)
+
+        # 3) 非法 --scale-range 报错提示
+        bad_rng = run_cli(str(p5), "--scale", "满意度=Q1,Q2,-Q3", "--scale-range", "abc")
+        self.assertNotEqual(bad_rng.returncode, 0)
+        self.assertIn("scale-range", bad_rng.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

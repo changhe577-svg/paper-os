@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -28,13 +29,22 @@ W_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 DOC_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+def run_cli(*args: str, env_overrides: dict[str, str | None] | None = None) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ)
+    env.pop("PAPER_OS_MAILTO", None)
+    if env_overrides:
+        for k, v in env_overrides.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
     return subprocess.run(
         [sys.executable, "-B", str(VERIFY_PY), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=env,
     )
 
 
@@ -280,16 +290,35 @@ class TestVerifyRefs(unittest.TestCase):
             r.stdout,
         )
 
-    # --- Issue #2: OpenAlex mailto 参数 + 429 指数退避重试 + 耗尽提示 ---
+    # --- Issue #1 #2 & Issue #2 #2: 默认不发送作者个人邮箱，支持用户自填 --mailto / 环境变量 + 429 重试 ---
     def test_search_title_mailto_retry_and_429_guidance(self) -> None:
-        # 1) 两次 429 后第 3 次成功
+        # 1) 两次 429 后第 3 次成功；默认不传 --mailto 时不得附带任何 mailto 或作者邮箱
         flaky_base = f"http://{self.host}:{self.port}/openalex_flaky"
         r_ok = run_cli("search-title", "Attention Is All You Need", "--style", "apa7", "--api-base", flaky_base)
         self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
         self.assertEqual(self.state.flaky_hits, 3)
-        self.assertIn("mailto", self.state.last_openalex_query)
-        self.assertIn("mailto:", self.state.last_user_agent)
+        self.assertNotIn("mailto", self.state.last_openalex_query)
+        self.assertNotIn("mailto:", self.state.last_user_agent)
+        self.assertNotIn("@", self.state.last_user_agent)
+        self.assertIn("github.com/changhe577-svg/paper-os", self.state.last_user_agent)
         self.assertIn("Ashish Vaswani (2017)", r_ok.stdout)
+
+        # 1b) 用户显式传入 --mailto 或设环境变量 PAPER_OS_MAILTO 时才附带其自填邮箱
+        oa_base = f"http://{self.host}:{self.port}/openalex"
+        r_flag = run_cli(
+            "search-title", "Attention Is All You Need", "--api-base", oa_base, "--mailto", "alice@univ.edu"
+        )
+        self.assertEqual(r_flag.returncode, 0, r_flag.stderr)
+        self.assertEqual(self.state.last_openalex_query.get("mailto"), ["alice@univ.edu"])
+        self.assertIn("mailto:alice@univ.edu", self.state.last_user_agent)
+
+        r_env = run_cli(
+            "search-title", "Attention Is All You Need", "--api-base", oa_base,
+            env_overrides={"PAPER_OS_MAILTO": "bob@lab.org"},
+        )
+        self.assertEqual(r_env.returncode, 0, r_env.stderr)
+        self.assertEqual(self.state.last_openalex_query.get("mailto"), ["bob@lab.org"])
+        self.assertIn("mailto:bob@lab.org", self.state.last_user_agent)
 
         # 2) 持续 429 达到重试上限且无降级时返回非零并提示改用 check-doi
         fail_base = f"http://{self.host}:{self.port}/openalex_always_429"

@@ -5,7 +5,7 @@ paper-os 全仓一致性与低上下文预算硬门禁校验器（纯标准库�
 校验项：
 1. skills/paper-os/SKILL.md YAML Frontmatter、版本号与行数硬上限（≤ 120 行）；
 2. 6 份阶段参考手册完整存在，且每份严格满足低上下文行数硬上限（≤ 160 行）；
-3. 3 个零依赖 Python 脚本全部存在且可 py_compile 语法编译；
+3. 4 个零依赖 Python（≥ 3.10）脚本全部存在且可 py_compile 语法编译，且不含作者个人邮箱硬编码；
 4. 4 份多端插件清单（Claude / Codex / Cursor）JSON 合法、版本号一致、引用路径有效；
 5. 全部 Markdown 相对链接（./...）零断链；
 6. assets/ 下 2 张高质感 PNG/JPG 视觉主图存在、非空且具备合法图像文件头；
@@ -39,6 +39,7 @@ EXPECTED_REFS = [
 EXPECTED_SCRIPTS = [
     "verify_refs.py",
     "profile_data.py",
+    "render_chart.py",
     "docx_audit.py",
 ]
 
@@ -122,12 +123,15 @@ def check_scripts_syntax() -> None:
             py_compile.compile(str(p), doraise=True)
         except py_compile.PyCompileError as exc:
             fail(f"脚本语法检查失败 {name}: {exc}")
+        src = read_utf8(p)
+        if "changhe577@gmail.com" in src:
+            fail(f"核心脚本禁止硬编码作者个人邮箱: {name}")
     # 顺手清理 py_compile 可能产生的 __pycache__
     pc = SKILL_DIR / "scripts" / "__pycache__"
     if pc.exists():
         import shutil
         shutil.rmtree(pc, ignore_errors=True)
-    print(f"[OK] 3 个零依赖核心脚本语法编译全部通过 ({', '.join(EXPECTED_SCRIPTS)})")
+    print(f"[OK] {len(EXPECTED_SCRIPTS)} 个零依赖核心脚本语法编译与无默认邮箱检查全部通过 ({', '.join(EXPECTED_SCRIPTS)})")
 
 
 def check_plugin_manifests(expected_version: str) -> None:

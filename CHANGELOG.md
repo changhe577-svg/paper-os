@@ -2,6 +2,32 @@
 
 本文件记录 `paper-os`（Paper OS）的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
 
+## [3.2.0] - 2026-12-25
+
+### 修复与增强（对应第三轮全仓审计 Issue #2 全部 8 项清单）
+
+#### P1 核心防误伤、隐私与环境兼容性
+- **`docx_audit.py` 占位符分级审核与匿名化豁免（#1）**：
+  - 将正文/表格中常用于企业与机构匿名化（如「以 XXX 公司为例」）的 `XXX` 降级为温和提示（`E4_xxx_notice`，不阻断 `verify` 终稿验收）；`【待填…】`、`[待核验]`、`TODO`、`TBD`、`FIXME` 保持硬阻断不变；
+  - 参考文献区豁免题名中可能自然出现的英文 `TODO`/`TBD`/`FIXME`/`XXX`，但仍对中文未完成标记 `【待填】`/`[待核验]` 保持硬阻断；
+  - `scan` 与 `verify` 新增 `--allow-placeholder` 参数（支持重复或逗号分隔，如 `--allow-placeholder XXX`），支持显式白名单静默。
+- **`verify_refs.py` 移除作者个人邮箱硬编码默认 `mailto`（#2）**：
+  - 默认 `User-Agent` 仅携带仓库 URL，URL 参数默认不附带任何个人邮箱，避免全网限流与滥用风险归属作者个人邮箱；
+  - 支持用户通过 `--mailto 你的邮箱` 或环境变量 `PAPER_OS_MAILTO` 自填联系邮箱进入 OpenAlex / Crossref 礼貌池，并在 `validate_repo.py` 中加入脚本零默认邮箱硬门禁。
+- **明确声明 Python ≥ 3.10 版本下限并升级多版本跨平台 CI 矩阵（#3）**：
+  - 全部 4 个核心脚本顶部增加 `sys.version_info < (3, 10)` 显式版本检查与友好中文升级提示；
+  - `README.md` / `README.en.md` / `SKILL.md` / 徽章均明示 `Python ≥ 3.10` 纯标准库要求；
+  - `.github/workflows/validate.yml` 升级为 `ubuntu-latest`（Python 3.10 / 3.11 / 3.12）+ `windows-latest`（Python 3.12）+ `macos-latest`（Python 3.12）五节点矩阵，同时覆盖 `install.sh` 与 `install.ps1` 干跑检查。
+
+#### P2 宣传口径严谨化与量表体验增强
+- **低上下文预算补充实测体量与设计目标口径（#4）**：在 `README.md` / `README.en.md` 移除无支撑的「单轮稳定 4k–12k Token」绝对表述，改为呈现仓库静态指令真实行数/字节/字符统计（11.0–13.8 KB，估算 ~2.4k–4.7k Token）并明示 4k–12k Token 为含动态单章负载的设计目标。
+- **`dist/prompt-lite.md` 同步最新能力（#5）**：补齐 Stage 1 知网 CNKI / NoteExpress / Zotero `.bib`/`.ris` 题录导入审计、Stage 3 Cronbach's α 信度与 `-Q3`/`Q3(R)` 反向计分排查，以及零依赖 SVG 科研绘图指引。
+- **`profile_data.py --scale` 支持反向计分自动反转（#6）**：支持 `--scale "满意度=Q1,Q2,-Q3"` 与 `Q3(R)` / `Q3（R）` 两种反向标记（精确表头优先防误伤），支持自动推断 5 点 / 7 点 / 0–4 点量表上下限或通过 `--scale-range MIN-MAX` 显式指定，JSON 与终端摘要清晰记录被反转题项与所用量表范围。
+- **修正「全程只读」过头口径（#7）**：全仓统一改为准确表述——「绝不修改任何输入文件（仅在显式指定 `--out` 时写出 JSON/SVG 产物；联网仅限 `verify_refs.py` 对 Crossref / OpenAlex 公开学术 API 做只读查询）」。
+
+#### 功能缺口补齐
+- **新增第四个零依赖脚本 `skills/paper-os/scripts/render_chart.py`（#8）**：纯 Python ≥ 3.10 标准库生成出版级矢量科研图（SVG），支持 `bar`（分组柱状图+误差棒，小样本 `n < 10` 自动叠加原始散点）、`strip`（小样本抖动图+中位数线+IQR 须线）、`line`（多系列颜色/线型/点形冗余编码+误差带）、`scatter`（OLS 回归拟合+95% CI+实算 `n/r/R²/p` 标注）与 `heatmap`（下三角 `RdBu_r` 发散相关矩阵+显著性星号+色条），配套新增 `tests/test_render_chart.py` 回归测试并同步 4 份插件清单与阶段手册。
+
 ## [3.1.0] - 2026-12-25
 
 ### 新增：问卷信度分析与中文知网题录离线导入（纯标准库，打通真实论文最后两处断点）

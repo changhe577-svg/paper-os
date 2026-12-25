@@ -6,8 +6,8 @@
 
 ## 一、备份、体检与检测报告映射
 
-1. **强制原稿备份**：写入前先复制 `<原名>_backup_<YYYYMMDD_HHMMSS>.docx`（全程只读）。
-2. **只读体检与改前存档**：
+1. **强制原稿备份**：写入前先复制 `<原名>_backup_<YYYYMMDD_HHMMSS>.docx`（校验脚本绝不修改任何输入 `.docx`）。
+2. **结构体检与改前存档**：
    ```bash
    python scripts/docx_audit.py inspect "<原稿.docx>"
    python scripts/docx_audit.py scan "<原稿.docx>" --out paper_workspace/before_audit.json
@@ -87,8 +87,11 @@ def patch_docx_paragraphs_stdlib(src_docx: str, dst_docx: str, replacements: dic
 ## 三、终稿自动化双验收与视觉抽查
 
 ```bash
-# 1. 结构零破坏 + 默认锁段（封面/标题/参考文献/致谢）+ 内容对齐 + 残留占位符硬拦截 + 数字守恒 + 图表引用 + AI 痕迹前后对比
+# 1. 结构零破坏 + 默认锁段（封面/标题/参考文献/致谢）+ 内容对齐 + 分级占位符核验 + 数字守恒 + 图表引用 + AI 痕迹前后对比
 python scripts/docx_audit.py verify "<原稿.docx>" "<终稿.docx>" --before paper_workspace/before_audit.json
+
+# 若正文按常规使用「XXX 公司」匿名化，XXX 默认仅温和提醒不阻断；传 --allow-placeholder XXX 可彻底静默
+python scripts/docx_audit.py verify "<原稿.docx>" "<终稿.docx>" --before paper_workspace/before_audit.json --allow-placeholder XXX
 
 # 2. 顺序编码 [1] 或 APA 著者-出版年引用与文末参考文献一致性离线核查
 python scripts/verify_refs.py audit-docx "<终稿.docx>"

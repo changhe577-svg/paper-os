@@ -1,6 +1,6 @@
 # 端到端实跑样例（Stage 1 → Stage 6 全链路演示）
 
-> 以下演示展示 `paper-os` 如何在**单轮低上下文预算**下，通过 3 个零依赖脚本与阶段契约把一篇论文从原始选题、CSV 数据一直推进到零格式破坏的 `.docx` 可提交终稿。
+> 以下演示展示 `paper-os` 如何在**低上下文预算设计目标**下，通过 4 个零依赖 Python（≥ 3.10）脚本与阶段契约把一篇论文从原始选题、CSV 数据与出版级 SVG 图表一直推进到零格式破坏的 `.docx` 可提交终稿。
 
 ---
 
@@ -39,6 +39,16 @@ python skills/paper-os/scripts/profile_data.py coldchain_exp.csv --group 分组 
 
 --- 选图建议 ---
   * 小样本分组对比（分组 × 退货率，最小 n=6）：推荐【散点抖动图 + 中位数/误差棒】，避免柱状图掩盖样本分布
+```
+
+---
+
+## 2.5 Stage 3：零依赖直接生成出版级科研矢量图（`render_chart.py`）
+
+根据 `profile_data.py` 的小样本拦截提示（`n = 6 < 10`），无需安装 `matplotlib` 即可直接生成矢量 SVG 散点抖动图（含中位数粗横线与 IQR 须线）：
+
+```bash
+python skills/paper-os/scripts/render_chart.py strip coldchain_exp.csv --x 分组 --y 配送耗时 --title "两组配送耗时分布对比" --out paper_workspace/03_figures/fig1_strip.svg
 ```
 
 ---

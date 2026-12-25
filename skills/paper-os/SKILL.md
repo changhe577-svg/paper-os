@@ -1,9 +1,9 @@
 ---
 name: paper-os
-description: 覆盖中英文学术论文、毕业论文、开题报告与实训研究报告从 0 到 1 全流程的一体化工作台。集选题聚焦、文献真伪核验（GB/T 7714 / APA 7）、反防御性论证大纲、数据剖析与出版级科研图表/技术路线图/三线表、分章写作、三视角模拟盲审、18 类分层去 AI 味、零格式破坏 Word（.docx）模板原地精修与答辩反制卡于一体。内置低上下文防膨胀状态机与 3 个零依赖 Python 工程脚本，支持从 0 起步或任意阶段中途切入。
+description: 覆盖中英文学术论文、毕业论文、开题报告与实训研究报告从 0 到 1 全流程的一体化工作台。集选题聚焦、文献真伪核验（GB/T 7714 / APA 7）、反防御性论证大纲、数据剖析与出版级科研图表/技术路线图/三线表、分章写作、三视角模拟盲审、18 类分层去 AI 味、零格式破坏 Word（.docx）模板原地精修与答辩反制卡于一体。内置低上下文防膨胀状态机与 4 个零依赖 Python（≥ 3.10）工程脚本，支持从 0 起步或任意阶段中途切入。
 license: MIT
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # Paper OS · 论文从 0 到 1 全流程工作台
@@ -28,7 +28,7 @@ metadata:
    - 存在则直接读 `state.json` 恢复进度，**不依赖旧聊天历史**；每完成一个阶段立即更新 `state.json` 并将阶段成果落盘到对应文件，同时主动提醒用户：**“当前阶段已落盘，可 `/compact` 或新开对话说『继续 paper-os』零包袱进入下一阶段。”**
 2. **单阶段互斥加载**：每个阶段**仅读取**下表对应的 1 份 `references/0X-*.md`，绝不一次加载全部 6 份参考手册。
 3. **分章切片 + 独立沙箱**：Stage 4 写正文按章落盘 `paper_workspace/drafts/chXX.md`（每次只带本章提纲 + 上章 200 字衔接摘要 + 本章引用）；Stage 5 盲审与去 AI 味优先在独立子代理或干净会话中执行，避免写作期惯性污染。
-4. **脚本摘要优先**：3 个本地 Python 脚本消化全部原始 CSV / API / OOXML 数据，终端只读取紧凑摘要，完整明细走 `--out *.json` 落盘。
+4. **脚本摘要优先**：4 个本地 Python（≥ 3.10 纯标准库）脚本消化全部原始 CSV/XLSX / API / SVG 绘图 / OOXML 数据，绝不修改输入文件，终端只读取紧凑摘要，完整明细或图表走 `--out` 落盘。
 
 ## 三、智能入口路由与按需加载契约
 
@@ -38,7 +38,7 @@ metadata:
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | **Stage 1 · 选题与文献** | 还没定题、开题、查文献、核对 DOI/格式 | [01-research-and-citations.md](./references/01-research-and-citations.md) | [verify_refs.py](./scripts/verify_refs.py) | `01_topic_and_refs.md` | **必须确认** |
 | **Stage 2 · 大纲与论证** | 列大纲、规划章节、重构故事线、防防御性写作 | [02-outline-and-argument.md](./references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` | **必须确认** |
-| **Stage 3 · 数据与图表** | 给 CSV 画图、选图型、画技术路线图、做三线表 | [03-figures-and-tables.md](./references/03-figures-and-tables.md) | [profile_data.py](./scripts/profile_data.py) | `03_figures/` + 脚本与图表清单 | 推荐确认 |
+| **Stage 3 · 数据与图表** | 给 CSV/XLSX 剖析信度、画科研图、画路线图、做三线表 | [03-figures-and-tables.md](./references/03-figures-and-tables.md) | [profile_data.py](./scripts/profile_data.py) + [render_chart.py](./scripts/render_chart.py) | `03_figures/` + 矢量图表与清单 | 推荐确认 |
 | **Stage 4 · 分章撰写** | 写引言/方法/实证/讨论/结论、写中英双语摘要 | [04-drafting-and-voice.md](./references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` | 按章抽检 |
 | **Stage 5 · 盲审与去AI** | 模拟审稿、改审稿意见、降 AIGC、学术去 AI 味 | [05-review-and-de-ai.md](./references/05-review-and-de-ai.md) | [docx_audit.py](./scripts/docx_audit.py) | `05_review_report.md` | **必须确认** |
 | **Stage 6 · Word终稿与答辩** | 改学校 `.docx` 模板、终稿双验收、做答辩 PPT/讲稿 | [06-docx-and-defense.md](./references/06-docx-and-defense.md) | [docx_audit.py](./scripts/docx_audit.py) + [verify_refs.py](./scripts/verify_refs.py) | `终稿.docx` + 对照清单 + 答辩反制卡 | 最终交付 |

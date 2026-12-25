@@ -3,11 +3,11 @@
 零依赖 Word（.docx）OOXML 结构体检、分层 AI 痕迹扫描、图表编号核查与改后双验收工具。
 
 特点：
-- 仅使用 Python 3 标准库（zipfile / xml.etree.ElementTree / difflib / re / json），无需安装 python-docx；
-- 全程只读，绝不修改任何输入文档；
+- 仅使用 Python >= 3.10 标准库（zipfile / xml.etree.ElementTree / difflib / re / json），无需安装 python-docx；
+- 绝不修改任何输入文档（仅在显式指定 --out 时写出分析结果 JSON）；
 - 遵循低上下文设计：终端默认输出紧凑摘要，支持 --out 将完整明细落盘 JSON；
 - 提供 inspect（结构体检 + 默认锁定区识别 + 图表题注核查）、scan（逐段 AI 痕迹与占位符预检）、
-  verify（内容对齐 diff + 默认锁定封面/标题/参考文献/致谢 + 表格改动定位 + 残留占位符阻断 +
+  verify（内容对齐 diff + 默认锁定封面/标题/参考文献/致谢 + 表格改动定位 + 分级占位符审核 +
   排除图/表/引用编号的精准数字守恒 + 图表引用一致性 + 基线严格校验）三大子命令。
 
 协议：MIT License
@@ -15,11 +15,18 @@
 
 from __future__ import annotations
 
+import sys
+
+if sys.version_info < (3, 10):
+    sys.stderr.write(
+        f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前版本: {sys.version.split()[0]}），请升级 Python 后重试。\n"
+    )
+    raise SystemExit(1)
+
 import argparse
 import difflib
 import json
 import re
-import sys
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
@@ -70,12 +77,20 @@ TBL_CAPTION_RE = re.compile(r"^\s*(?:表|Table)\s*(\d+(?:[-.]\d+)?)\b", re.IGNOR
 FIG_MENTION_RE = re.compile(r"(?:图|Fig\.?|Figure)\s*(\d+(?:[-.]\d+)?)(?!\s*%)", re.IGNORECASE)
 TBL_MENTION_RE = re.compile(r"(?:表|Table)\s*(\d+(?:[-.]\d+)?)(?!\s*%)", re.IGNORECASE)
 
-# 终稿残留未完成占位符 / 待核验标记（硬红线，#15）
-PLACEHOLDER_RESIDUE_RE = re.compile(
+# 终稿残留未完成占位符 / 待核验标记分级正则（#15 + Issue #2 #1）
+# 1) 中文明确未完成标记（全篇含参考文献区均硬阻断，除非显式 --allow-placeholder）
+CN_HARD_PLACEHOLDER_RE = re.compile(
     r"(?:【\s*(?:待填|待补充?|待核验|待完善|待修改|待确认)[^】\n]*】|"
-    r"\[\s*(?:待填|待补充?|待核验|材料稀薄|待确认)[^\]\n]*\]|"
-    r"(?<![A-Za-z0-9_])(?:TODO|TBD|FIXME|XXX)(?![A-Za-z0-9_]))"
+    r"\[\s*(?:待填|待补充?|待核验|材料稀薄|待确认)[^\]\n]*\])"
 )
+# 2) 英文未完成标记（正文与表格硬阻断；参考文献区豁免，避免误伤题名含 TODO 等词）
+EN_HARD_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_])(?:TODO|TBD|FIXME)(?![A-Za-z0-9_])")
+# 正文与表格硬阻断合集（不含常用于中文企业/机构匿名化的 XXX）
+PLACEHOLDER_RESIDUE_RE = re.compile(
+    f"(?:{CN_HARD_PLACEHOLDER_RE.pattern}|{EN_HARD_PLACEHOLDER_RE.pattern})"
+)
+# 3) XXX 降级为温和提示（中文论文常用于“以 XXX 公司为例”匿名化；不阻断 verify，可用 --allow-placeholder XXX 静默）
+XXX_NOTICE_RE = re.compile(r"(?<![A-Za-z0-9_])XXX(?![A-Za-z0-9_])")
 
 # 温和正常学术衔接词（单一出现时不误报高风险 A2，仅组合出现才计入，#23）
 MILD_ACADEMIC_TRANSITION_RE = re.compile(r"(?:综上所述|总而言之|由此可见|不难看出)")
@@ -294,6 +309,15 @@ SCAN_RULES: list[RuleSpec] = [
         weight=5.0,
         pattern=PLACEHOLDER_RESIDUE_RE,
         hard=True,
+        skip_quotes=False,
+    ),
+    RuleSpec(
+        code="E4_xxx_notice",
+        category="E.标点与残渣",
+        label="疑似匿名化或占位缩写 XXX（提醒核对，非阻断）",
+        weight=1.0,
+        pattern=XXX_NOTICE_RE,
+        hard=False,
         skip_quotes=False,
     ),
 ]
@@ -688,12 +712,35 @@ def inspect_docx(path: Path) -> dict[str, Any]:
         }
 
 
+def parse_allowed_placeholders(specs: list[str] | None) -> set[str]:
+    """解析 --allow-placeholder 白名单（支持重复传入或逗号分隔，大小写不敏感）。"""
+    allowed: set[str] = set()
+    for raw in specs or []:
+        for tok in re.split(r"[,，]", raw):
+            cleaned = tok.strip().upper()
+            if cleaned:
+                allowed.add(cleaned)
+    return allowed
+
+
+def _is_placeholder_allowed(token: str, allowed_placeholders: set[str]) -> bool:
+    if not allowed_placeholders:
+        return False
+    norm = token.strip().upper()
+    if norm in allowed_placeholders:
+        return True
+    inner = norm.strip("【】[] ")
+    return any(a == inner or (len(a) >= 2 and inner.startswith(a)) for a in allowed_placeholders)
+
+
 def scan_docx(
     path: Path,
     selected_indices: set[int] | None = None,
     include_tables: bool = False,
+    allowed_placeholders: set[str] | None = None,
 ) -> dict[str, Any]:
     info = inspect_docx(path)
+    allowed_ph = allowed_placeholders or set()
     rule_totals: Counter[str] = Counter()
     hard_violations: Counter[str] = Counter()
     paragraph_reports: list[dict[str, Any]] = []
@@ -741,9 +788,12 @@ def scan_docx(
         if not text:
             continue
 
-        # 参考文献区跳过常规 AI 文风规则，但仍检查残留占位符硬红线（#15）
+        # 参考文献区跳过常规 AI 文风及题名中的 TODO/XXX，仅拦截中文明确未完成标记（【待填】/[待核验]）
         if in_references_section and selected_indices is None:
-            ph_matches = list(PLACEHOLDER_RESIDUE_RE.finditer(text))
+            ph_matches = [
+                m for m in CN_HARD_PLACEHOLDER_RE.finditer(text)
+                if not _is_placeholder_allowed(m.group(0), allowed_ph)
+            ]
             if ph_matches:
                 cnt = len(ph_matches)
                 rule_totals["E4_placeholder_residue"] += cnt
@@ -784,6 +834,8 @@ def scan_docx(
                 continue
             target_text = masked_text if rule.skip_quotes else text
             matches = list(rule.pattern.finditer(target_text))
+            if rule.code in {"E4_placeholder_residue", "E4_xxx_notice"} and allowed_ph:
+                matches = [m for m in matches if not _is_placeholder_allowed(m.group(0), allowed_ph)]
             if not matches:
                 continue
             if rule.code == "C3_zero_subject_or_restate" and idx == 0:
@@ -881,6 +933,8 @@ def scan_docx(
             for rule in SCAN_RULES:
                 target_text = masked if rule.skip_quotes else t_text
                 ms = list(rule.pattern.finditer(target_text))
+                if rule.code in {"E4_placeholder_residue", "E4_xxx_notice"} and allowed_ph:
+                    ms = [m for m in ms if not _is_placeholder_allowed(m.group(0), allowed_ph)]
                 if ms:
                     rule_totals[rule.code] += len(ms)
                     if rule.hard:
@@ -1061,10 +1115,15 @@ def _diff_table_cells(
     return diffs
 
 
-def _load_before_scan(before_json_path: Path | None, orig_path: Path, allowed_indices: set[int] | None) -> dict[str, Any]:
+def _load_before_scan(
+    before_json_path: Path | None,
+    orig_path: Path,
+    allowed_indices: set[int] | None,
+    allowed_placeholders: set[str] | None = None,
+) -> dict[str, Any]:
     """加载改前基线快照；若用户显式传入 --before 但缺失或损坏，立即报错（#21）。"""
     if before_json_path is None:
-        return scan_docx(orig_path, selected_indices=allowed_indices)
+        return scan_docx(orig_path, selected_indices=allowed_indices, allowed_placeholders=allowed_placeholders)
     if not before_json_path.is_file():
         raise FileNotFoundError(f"基线快照文件不存在（--before）: {before_json_path}")
     try:
@@ -1076,17 +1135,51 @@ def _load_before_scan(before_json_path: Path | None, orig_path: Path, allowed_in
     return data
 
 
-def _scan_all_placeholders(rev_info: dict[str, Any]) -> list[dict[str, Any]]:
-    hits: list[dict[str, Any]] = []
+def _scan_all_placeholders(
+    rev_info: dict[str, Any],
+    allowed_placeholders: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """分级扫描终稿占位符：返回 (硬阻断列表, XXX 匿名化/占位软提醒列表)。参考文献区豁免英文 TODO/XXX。"""
+    allowed_ph = allowed_placeholders or set()
+    hard_hits: list[dict[str, Any]] = []
+    soft_xxx_hits: list[dict[str, Any]] = []
+    in_references_section = False
+
     for p in rev_info["paragraphs"]:
-        ms = [m.group(0).strip() for m in PLACEHOLDER_RESIDUE_RE.finditer(p["text"])]
+        txt = p["text"].strip()
+        if REF_SECTION_HEADING_RE.fullmatch(txt):
+            in_references_section = True
+            continue
+        if in_references_section and p["is_heading"] and not REF_SECTION_HEADING_RE.fullmatch(txt):
+            in_references_section = False
+
+        hard_rx = CN_HARD_PLACEHOLDER_RE if in_references_section else PLACEHOLDER_RESIDUE_RE
+        ms = [m.group(0).strip() for m in hard_rx.finditer(p["text"]) if not _is_placeholder_allowed(m.group(0), allowed_ph)]
         if ms:
-            hits.append({"id": p["id"], "samples": ms[:5]})
+            hard_hits.append({"id": p["id"], "samples": ms[:5]})
+
+        if not in_references_section:
+            xs = [m.group(0).strip() for m in XXX_NOTICE_RE.finditer(p["text"]) if not _is_placeholder_allowed(m.group(0), allowed_ph)]
+            if xs:
+                soft_xxx_hits.append({"id": p["id"], "samples": xs[:5]})
+
     for tp in rev_info["table_paragraphs"]:
-        ms = [m.group(0).strip() for m in PLACEHOLDER_RESIDUE_RE.finditer(tp["text"])]
+        ms = [
+            m.group(0).strip()
+            for m in PLACEHOLDER_RESIDUE_RE.finditer(tp["text"])
+            if not _is_placeholder_allowed(m.group(0), allowed_ph)
+        ]
         if ms:
-            hits.append({"id": tp["id"], "samples": ms[:5]})
-    return hits
+            hard_hits.append({"id": tp["id"], "samples": ms[:5]})
+        xs = [
+            m.group(0).strip()
+            for m in XXX_NOTICE_RE.finditer(tp["text"])
+            if not _is_placeholder_allowed(m.group(0), allowed_ph)
+        ]
+        if xs:
+            soft_xxx_hits.append({"id": tp["id"], "samples": xs[:5]})
+
+    return hard_hits, soft_xxx_hits
 
 
 def verify_docx(
@@ -1095,12 +1188,13 @@ def verify_docx(
     before_json_path: Path | None = None,
     allowed_indices: set[int] | None = None,
     allow_number_changes: bool = False,
+    allowed_placeholders: set[str] | None = None,
 ) -> dict[str, Any]:
     orig_info = inspect_docx(orig_path)
     rev_info = inspect_docx(rev_path)
 
-    before_scan = _load_before_scan(before_json_path, orig_path, allowed_indices)
-    after_scan = scan_docx(rev_path, selected_indices=allowed_indices)
+    before_scan = _load_before_scan(before_json_path, orig_path, allowed_indices, allowed_placeholders)
+    after_scan = scan_docx(rev_path, selected_indices=allowed_indices, allowed_placeholders=allowed_placeholders)
 
     os_sum = orig_info["summary"]
     rv_sum = rev_info["summary"]
@@ -1153,10 +1247,14 @@ def verify_docx(
             f"终稿残留修订痕迹 {rv_sum['revisions_total']} 处（ins={rv_sum['revisions_ins_count']}, del={rv_sum['revisions_del_count']}）"
         )
 
-    # 全篇残留占位符硬拦截并精确定位段落/单元格（#15）
-    placeholder_hits = _scan_all_placeholders(rev_info)
+    # 全篇残留占位符分级审核：明确未完成标记硬拦截，XXX 匿名化缩写降级提醒（#15 + Issue #2 #1）
+    placeholder_hits, placeholder_notices = _scan_all_placeholders(rev_info, allowed_placeholders=allowed_placeholders)
     for ph in placeholder_hits:
         hygiene_failures.append(f"终稿残留未完成占位符/待核验标记于 {ph['id']}: {' / '.join(ph['samples'])}")
+    for pn in placeholder_notices:
+        structure_warnings.append(
+            f"检测到匿名化或占位缩写 XXX 于 {pn['id']}（若为企业/机构匿名化写法可忽略，或传 --allow-placeholder XXX 静默；若为未填项请替换）"
+        )
 
     # 其他硬红线（Markdown / 对话残渣）
     for code, cnt in after_scan["scan_meta"]["hard_violations"].items():
@@ -1216,6 +1314,7 @@ def verify_docx(
         "changed_table_cells": changed_table_cells,
         "table_cell_diffs": table_cell_diffs,
         "placeholder_hits": placeholder_hits,
+        "placeholder_notices": placeholder_notices,
         "checks": {
             "structure_zero_loss": len(structure_failures) == 0,
             "hygiene_clean": len(hygiene_failures) == 0,
@@ -1356,6 +1455,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("file", type=Path)
     p_scan.add_argument("--paragraphs", type=str, default=None, help='段落范围白名单，如 "2-15" 或 "1,3,5-8"')
     p_scan.add_argument("--include-tables", action="store_true")
+    p_scan.add_argument("--allow-placeholder", action="append", default=[], help="白名单豁免指定占位/匿名词（可重复或逗号分隔，如 XXX）")
     p_scan.add_argument("--top", type=int, default=12)
     p_scan.add_argument("--out", type=Path, default=None, help="完整快照落盘 JSON 路径")
     p_scan.add_argument("--json", action="store_true")
@@ -1365,6 +1465,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("revised", type=Path)
     p_ver.add_argument("--before", type=Path, default=None, help="改前 scan 输出 JSON 基线（缺失或损坏将报错）")
     p_ver.add_argument("--allowed-paragraphs", type=str, default=None, help='显式放行段落范围，如 "2-15" 或 "1,3,5-8"')
+    p_ver.add_argument("--allow-placeholder", action="append", default=[], help="白名单豁免指定占位/匿名词（可重复或逗号分隔，如 XXX）")
     p_ver.add_argument("--allow-number-changes", action="store_true")
     p_ver.add_argument("--out", type=Path, default=None, help="完整验收报告落盘 JSON 路径")
     p_ver.add_argument("--json", action="store_true")
@@ -1391,7 +1492,13 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "scan":
             selected = parse_paragraph_selector(args.paragraphs)
-            res = scan_docx(args.file, selected_indices=selected, include_tables=args.include_tables)
+            allowed_ph = parse_allowed_placeholders(args.allow_placeholder)
+            res = scan_docx(
+                args.file,
+                selected_indices=selected,
+                include_tables=args.include_tables,
+                allowed_placeholders=allowed_ph,
+            )
             _write_out_if_requested(res, args.out)
             if args.json:
                 print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -1401,12 +1508,14 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "verify":
             allowed = parse_paragraph_selector(args.allowed_paragraphs)
+            allowed_ph = parse_allowed_placeholders(args.allow_placeholder)
             res = verify_docx(
                 args.original,
                 args.revised,
                 before_json_path=args.before,
                 allowed_indices=allowed,
                 allow_number_changes=args.allow_number_changes,
+                allowed_placeholders=allowed_ph,
             )
             _write_out_if_requested(res, args.out)
             if args.json:

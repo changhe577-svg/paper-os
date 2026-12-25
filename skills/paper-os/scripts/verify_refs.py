@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-零依赖论文文献真伪核验、国标/国际格式化与 .docx 交叉引用审计工具。
+零依赖论文文献真伪核验、国标/国际格式化、知网离线题录导入与 .docx 交叉引用审计工具。
 
 特点：
-- 仅使用 Python 3 标准库（urllib / zipfile / xml.etree.ElementTree / re / json / time）；
-- 全程只读，默认向终端输出紧凑摘要（防上下文膨胀），完整明细支持 --out 落盘 JSON；
+- 仅使用 Python >= 3.10 标准库（urllib / zipfile / xml.etree.ElementTree / re / json / time）；
+- 绝不修改任何输入文件（仅在显式指定 --out 时写出分析结果 JSON；联网子命令仅只读查询公开学术 API，
+  audit-docx / import-bib / format 100% 离线运行）；
 - 支持 check-doi（Crossref 只读核验，自动合并副标题并规范 GB/T 7714 外文作者缩写）、
-  search-title（OpenAlex 礼貌池 mailto + 429/5xx 指数退避重试）、
+  search-title（OpenAlex 429/5xx 指数退避重试 + 自动降级 Crossref 书目重排，支持用户自填 --mailto 礼貌池）、
+  import-bib（离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段与去重）、
   audit-docx（纯离线 .docx 顺序编码 [1] 与 APA 著者-出版年双制式交叉引用核查）、
   format（批量格式化，无卷号保留期号，缺字段无双标点并标注缺失项）。
 
@@ -15,12 +17,19 @@
 
 from __future__ import annotations
 
+import sys
+
+if sys.version_info < (3, 10):
+    sys.stderr.write(
+        f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前版本: {sys.version.split()[0]}），请升级 Python 后重试。\n"
+    )
+    raise SystemExit(1)
+
 import argparse
 import difflib
 import json
 import os
 import re
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -36,8 +45,9 @@ W = f"{{{W_NS}}}"
 
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
-DEFAULT_MAILTO = "changhe577@gmail.com"
-USER_AGENT = f"paper-os/3.1.0 (https://github.com/changhe577-svg/paper-os; mailto:{DEFAULT_MAILTO})"
+SCRIPT_VERSION = "3.2.0"
+REPO_URL = "https://github.com/changhe577-svg/paper-os"
+USER_AGENT = f"paper-os/{SCRIPT_VERSION} ({REPO_URL})"
 
 # 识别正文中的顺序编码引用，如 [1]、[1,3]、[2-5]、[1, 3–5]
 INLINE_CITE_BRACKET_RE = re.compile(r"\[(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,，]\s*\d+(?:\s*[-–—]\s*\d+)?)*)\]")
@@ -73,6 +83,16 @@ NON_AUTHOR_EN_WORDS = {
 }
 
 
+def _resolve_contact(mailto: str | None) -> str:
+    return (mailto or os.environ.get("PAPER_OS_MAILTO") or "").strip()
+
+
+def _build_user_agent(contact: str) -> str:
+    if contact:
+        return f"paper-os/{SCRIPT_VERSION} ({REPO_URL}; mailto:{contact})"
+    return USER_AGENT
+
+
 def _http_get_json(
     url: str,
     timeout: int = 12,
@@ -82,8 +102,8 @@ def _http_get_json(
     service_name: str = "API",
     mailto: str | None = None,
 ) -> dict[str, Any]:
-    contact = (mailto or os.environ.get("PAPER_OS_MAILTO") or DEFAULT_MAILTO).strip()
-    ua = f"paper-os/3.1.0 (https://github.com/changhe577-svg/paper-os; mailto:{contact})"
+    contact = _resolve_contact(mailto)
+    ua = _build_user_agent(contact)
     last_http_err: urllib.error.HTTPError | None = None
     last_net_err: Exception | None = None
 
@@ -111,7 +131,7 @@ def _http_get_json(
                 if exc.code == 429:
                     raise RuntimeError(
                         f"{service_name} 请求频繁被限流（HTTP 429，已指数退避重试 {max_retries} 次仍失败）。"
-                        "建议：若已知文献 DOI 请改用 `check-doi` 子命令（走 Crossref），或稍后重试并通过 `--mailto` 指定联系邮箱。"
+                        "建议：若已知文献 DOI 请改用 `check-doi` 子命令（走 Crossref），或稍后重试并通过 `--mailto 你的邮箱` / 环境变量 `PAPER_OS_MAILTO` 进入礼貌池。"
                     ) from exc
                 raise RuntimeError(
                     f"{service_name} 服务暂时不可用（HTTP {exc.code}，已重试 {max_retries} 次仍失败），请稍后重试或改用 `check-doi`。"
@@ -549,10 +569,12 @@ def search_by_title(
     api_key: str | None = None,
     fallback_api_base: str | None = None,
 ) -> dict[str, Any]:
-    contact = (mailto or os.environ.get("PAPER_OS_MAILTO") or DEFAULT_MAILTO).strip()
+    contact = _resolve_contact(mailto)
     key = (api_key or os.environ.get("OPENALEX_API_KEY") or "").strip()
     pool_size = min(25, max(limit * 5, 15))
-    q_params: dict[str, str] = {"search": query, "per-page": str(pool_size), "mailto": contact}
+    q_params: dict[str, str] = {"search": query, "per-page": str(pool_size)}
+    if contact:
+        q_params["mailto"] = contact
     if key:
         q_params["api_key"] = key
     params = urllib.parse.urlencode(q_params)
@@ -564,17 +586,18 @@ def search_by_title(
         effective_fallback = DEFAULT_CROSSREF_BASE
 
     try:
-        payload = _http_get_json(url, service_name="OpenAlex", mailto=contact)
+        payload = _http_get_json(url, service_name="OpenAlex", mailto=contact or None)
     except RuntimeError as openalex_exc:
         if not effective_fallback:
             raise
         # Crossref 的 query.bibliographic 同时索引 title + subtitle 等完整字段，避免副标题检索遗漏
-        cr_params = urllib.parse.urlencode(
-            {"query.bibliographic": query, "rows": str(pool_size), "mailto": contact}
-        )
+        cr_q: dict[str, str] = {"query.bibliographic": query, "rows": str(pool_size)}
+        if contact:
+            cr_q["mailto"] = contact
+        cr_params = urllib.parse.urlencode(cr_q)
         cr_url = f"{effective_fallback.rstrip('/')}?{cr_params}"
         try:
-            cr_payload = _http_get_json(cr_url, service_name="Crossref", mailto=contact)
+            cr_payload = _http_get_json(cr_url, service_name="Crossref", mailto=contact or None)
         except Exception as cr_exc:
             raise RuntimeError(
                 f"{openalex_exc}；自动降级 Crossref 检索同样失败（{cr_exc}），请改用 `check-doi` 或稍后重试。"
@@ -1154,7 +1177,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_doi.add_argument("--file", type=Path, default=None, help="每行一个 DOI 的文本文件")
     p_doi.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
     p_doi.add_argument("--api-base", default=DEFAULT_CROSSREF_BASE, help="自定义 Crossref API 基址（用于测试/代理）")
-    p_doi.add_argument("--mailto", default=None, help="联系邮箱（进入礼貌池，默认使用项目邮箱）")
+    p_doi.add_argument("--mailto", default=None, help="可选：传入你自己的邮箱以进入 Crossref 礼貌池（默认不发送任何个人邮箱，也可设 PAPER_OS_MAILTO）")
     p_doi.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
 
     p_search = sub.add_parser("search-title", help="通过 OpenAlex（限流时自动降级 Crossref）按标题检索真实文献候选")
@@ -1164,7 +1187,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--api-base", default=DEFAULT_OPENALEX_BASE, help="自定义 OpenAlex API 基址")
     p_search.add_argument("--fallback-api-base", default=None, help="自定义降级 Crossref API 基址（测试/代理用）")
     p_search.add_argument("--no-fallback", action="store_true", help="禁用 OpenAlex 429 时的 Crossref 自动降级")
-    p_search.add_argument("--mailto", default=None, help="联系邮箱（OpenAlex / Crossref polite pool 参数）")
+    p_search.add_argument("--mailto", default=None, help="可选：传入你自己的邮箱以进入 OpenAlex / Crossref 礼貌池（默认不发送任何个人邮箱，也可设 PAPER_OS_MAILTO）")
     p_search.add_argument("--api-key", default=None, help="可选 OpenAlex API Key（亦可设环境变量 OPENALEX_API_KEY）")
     p_search.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
 

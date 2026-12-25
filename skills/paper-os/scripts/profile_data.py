@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """
-零依赖科研数据剖析与防踩坑选图顾问脚本（纯 Python 3 标准库）。
+零依赖科研数据剖析、问卷信度检验与防踩坑选图顾问脚本（纯 Python >= 3.10 标准库）。
 
 用途：
-- 只读剖析 CSV / TSV / XLSX 数据表（支持 UTF-8 / UTF-8-BOM / UTF-16 / GB18030，
-  自动嗅探逗号/分号/制表符分隔符，并支持纯标准库 zipfile+xml 解析 .xlsx 首个工作表）；
+- 绝不修改输入文件（仅在指定 --out 时写出分析结果 JSON）；支持 CSV / TSV / XLSX
+  （UTF-8 / UTF-8-BOM / UTF-16 / GB18030，自动嗅探逗号/分号/制表符，纯标准库解析多工作表 .xlsx）；
 - 识别重复表头、空表/全缺失、问卷星/腾讯问卷元数据列与 IP 隐私列、数值与文本 Likert 量表、
   常量零方差列以及问卷质量问题（秒填时长异常、直线作答、重复答卷）；
-- 计算描述统计、偏度、IQR 异常值、分组样本量、Pearson 相关系数与双侧 p 值；
+- 计算描述统计、偏度、IQR 异常值、分组样本量、Pearson 相关系数与双侧 p 值，以及
+  Cronbach's α 信度 / CITC / 维度均分聚合（支持 -Q3 / Q3(R) 反向计分自动反转与 --scale-range）；
 - 主动给出科研图型推荐并拦截典型错误图型，默认向终端输出紧凑摘要，完整明细支持 --out 落盘 JSON。
 
 协议：MIT License
 """
 
 from __future__ import annotations
+
+import sys
+
+if sys.version_info < (3, 10):
+    sys.stderr.write(
+        f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前版本: {sys.version.split()[0]}），请升级 Python 后重试。\n"
+    )
+    raise SystemExit(1)
 
 import argparse
 import csv
@@ -22,7 +31,6 @@ import json
 import math
 import re
 import statistics
-import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -699,20 +707,92 @@ def _compute_cronbach_alpha(matrix: list[list[float]]) -> float | None:
     return round(alpha, 4)
 
 
-def _analyze_scale_reliability(
-    scale_name: str,
-    item_cols: list[str],
+REVERSE_SUFFIX_RE = re.compile(r"^(.+?)\s*[（(]\s*[Rr]\s*[)）]$")
+SCALE_RANGE_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*(?:[-~～,，:]|\.\.)\s*(-?\d+(?:\.\d+)?)\s*$")
+
+
+def _parse_scale_range(spec: str | None) -> tuple[float, float] | None:
+    if spec is None:
+        return None
+    m = SCALE_RANGE_RE.match(spec)
+    if not m:
+        raise ValueError(
+            f"--scale-range 格式无效: {spec!r}。正确用法示例: --scale-range 1-5 或 --scale-range 1-7"
+        )
+    lo, hi = float(m.group(1)), float(m.group(2))
+    if not (math.isfinite(lo) and math.isfinite(hi) and lo < hi):
+        raise ValueError(
+            f"--scale-range 范围无效（下限必须小于上限）: {spec!r}。正确用法示例: --scale-range 1-5"
+        )
+    return (lo, hi)
+
+
+def _infer_scale_range(
+    item_specs: list[tuple[str, bool]],
     rows: list[dict[str, str]],
     likert_extractors: dict[str, dict[str, int] | None],
+    explicit_range: tuple[float, float] | None,
+) -> tuple[float, float, str]:
+    if explicit_range is not None:
+        return explicit_range[0], explicit_range[1], "explicit"
+
+    # 若反向题项本身属于文本量表，其编码已固定为 1..5
+    if any(is_rev and likert_extractors.get(col) is not None for col, is_rev in item_specs):
+        return 1.0, 5.0, "text_likert_1_5"
+
+    obs: list[float] = []
+    for col, _ in item_specs:
+        mp = likert_extractors.get(col)
+        for r in rows:
+            raw_v = r.get(col, "").strip()
+            if raw_v.lower() in MISSING_TOKENS:
+                continue
+            if mp is not None:
+                if raw_v in mp:
+                    obs.append(float(mp[raw_v]))
+            else:
+                fv = _try_float(raw_v)
+                if fv is not None:
+                    obs.append(fv)
+
+    if not obs:
+        return 1.0, 5.0, "inferred_likert_5"
+
+    obs_min, obs_max = min(obs), max(obs)
+    all_int = all(abs(x - round(x)) < 1e-9 for x in obs)
+    if all_int and obs_min >= 1.0 and obs_max <= 5.0:
+        return 1.0, 5.0, "inferred_likert_5"
+    if all_int and obs_min >= 1.0 and obs_max <= 7.0:
+        return 1.0, 7.0, "inferred_likert_7"
+    if all_int and obs_min >= 0.0 and obs_max <= 4.0:
+        return 0.0, 4.0, "inferred_scale_0_4"
+    return obs_min, obs_max, "observed_minmax"
+
+
+def _analyze_scale_reliability(
+    scale_name: str,
+    item_specs: list[tuple[str, bool]],
+    rows: list[dict[str, str]],
+    likert_extractors: dict[str, dict[str, int] | None],
+    explicit_range: tuple[float, float] | None = None,
 ) -> tuple[dict[str, Any], list[float | None]]:
-    """计算单维度 Cronbach's α、各题 CITC、删题后 α 及逐行维度均分。"""
+    """计算单维度 Cronbach's α、各题 CITC、删题后 α 及逐行维度均分（支持反向计分自动反转）。"""
+    item_cols = [col for col, _ in item_specs]
+    reversed_items = [col for col, is_rev in item_specs if is_rev]
+    has_reversed = bool(reversed_items)
+    rng_min, rng_max, rng_source = (
+        _infer_scale_range(item_specs, rows, likert_extractors, explicit_range)
+        if has_reversed
+        else (None, None, "none")
+    )
+
     row_means: list[float | None] = []
     complete_matrix: list[list[float]] = []
 
     for r in rows:
         vals: list[float] = []
         complete = True
-        for col in item_cols:
+        for col, is_rev in item_specs:
             raw_v = r.get(col, "").strip()
             if raw_v.lower() in MISSING_TOKENS:
                 complete = False
@@ -722,14 +802,17 @@ def _analyze_scale_reliability(
                 if raw_v not in mp:
                     complete = False
                     break
-                vals.append(float(mp[raw_v]))
+                val = float(mp[raw_v])
             else:
                 fv = _try_float(raw_v)
                 if fv is None:
                     complete = False
                     break
-                vals.append(fv)
-        if complete and len(vals) == len(item_cols):
+                val = fv
+            if is_rev and rng_min is not None and rng_max is not None:
+                val = (rng_min + rng_max) - val
+            vals.append(val)
+        if complete and len(vals) == len(item_specs):
             complete_matrix.append(vals)
             row_means.append(statistics.fmean(vals))
         else:
@@ -739,18 +822,27 @@ def _analyze_scale_reliability(
     items_detail: list[dict[str, Any]] = []
     scale_warnings: list[str] = []
 
-    if complete_matrix and len(item_cols) >= 2:
-        for idx, col in enumerate(item_cols):
+    if has_reversed and rng_source == "observed_minmax":
+        scale_warnings.append(
+            f"维度 `{scale_name}` 反向题 {reversed_items} 按观测极值 [{rng_min:g}, {rng_max:g}] 自动反转，建议用 `--scale-range MIN-MAX` 显式指定理论量表上下限"
+        )
+
+    if complete_matrix and len(item_specs) >= 2:
+        for idx, (col, is_rev) in enumerate(item_specs):
             xs = [row[idx] for row in complete_matrix]
             rest_sum = [sum(row) - row[idx] for row in complete_matrix]
             citc, _ = _pearson_with_p(xs, rest_sum)
             alpha_del: float | None = None
-            if len(item_cols) >= 3:
+            if len(item_specs) >= 3:
                 sub_mat = [row[:idx] + row[idx + 1 :] for row in complete_matrix]
                 alpha_del = _compute_cronbach_alpha(sub_mat)
-            items_detail.append({"item": col, "citc": citc, "alpha_if_deleted": alpha_del})
+            items_detail.append({"item": col, "reversed": is_rev, "citc": citc, "alpha_if_deleted": alpha_del})
             if citc is not None and citc < 0.3:
-                hint = "（负相关，高度疑似反向计分题未转码）" if citc < 0 else "（低于 0.3 常用门槛）"
+                hint = (
+                    f"（负相关，高度疑似反向计分题未转码，可在 --scale 中写作 -{col} 或 {col}(R) 自动反转）"
+                    if (citc < 0 and not is_rev)
+                    else ("（已反转但仍负相关，请核对题项方向或量表上下限）" if citc < 0 else "（低于 0.3 常用门槛）")
+                )
                 del_txt = f"，删除后 α={alpha_del}" if alpha_del is not None else ""
                 scale_warnings.append(f"维度 `{scale_name}` 题项 `{col}` 的 CITC={citc}{hint}{del_txt}")
 
@@ -759,43 +851,61 @@ def _analyze_scale_reliability(
     if alpha is not None and alpha < 0.7:
         scale_warnings.append(f"维度 `{scale_name}` 的 Cronbach's α={alpha}（{_alpha_grade(alpha)}）")
 
-    return (
-        {
-            "name": scale_name,
-            "items": item_cols,
-            "n_items": len(item_cols),
-            "n_complete": len(complete_matrix),
-            "cronbach_alpha": alpha,
-            "grade": _alpha_grade(alpha) if alpha is not None else "无法计算（零方差或有效样本不足）",
-            "composite_stats": comp_stats,
-            "items_detail": items_detail,
-            "warnings": scale_warnings,
-        },
-        row_means,
-    )
+    out: dict[str, Any] = {
+        "name": scale_name,
+        "items": item_cols,
+        "reversed_items": reversed_items,
+        "scale_range_used": [rng_min, rng_max] if has_reversed else None,
+        "scale_range_source": rng_source,
+        "n_items": len(item_cols),
+        "n_complete": len(complete_matrix),
+        "cronbach_alpha": alpha,
+        "grade": _alpha_grade(alpha) if alpha is not None else "无法计算（零方差或有效样本不足）",
+        "composite_stats": comp_stats,
+        "items_detail": items_detail,
+        "warnings": scale_warnings,
+    }
+    return out, row_means
 
 
-def _parse_scale_specs(scale_specs: list[str] | None, headers: list[str]) -> list[tuple[str, list[str]]]:
-    parsed: list[tuple[str, list[str]]] = []
+def _parse_scale_specs(
+    scale_specs: list[str] | None,
+    headers: list[str],
+) -> list[tuple[str, list[tuple[str, bool]]]]:
+    header_set = set(headers)
+    parsed: list[tuple[str, list[tuple[str, bool]]]] = []
     for raw in scale_specs or []:
         spec = raw.strip()
         if not spec:
             continue
         if "=" not in spec:
             raise ValueError(
-                f"--scale 格式无效: {spec!r}。正确用法示例: --scale \"服务质量=Q1,Q2,Q3\""
+                f"--scale 格式无效: {spec!r}。正确用法示例: --scale \"服务质量=Q1,Q2,-Q3\" 或 \"服务质量=Q1,Q2,Q3(R)\""
             )
         name, cols_str = spec.split("=", 1)
         name = name.strip()
-        cols = [c.strip() for c in re.split(r"[,，]", cols_str) if c.strip()]
-        if not name or len(cols) < 2:
+        tokens = [c.strip() for c in re.split(r"[,，]", cols_str) if c.strip()]
+        if not name or len(tokens) < 2:
             raise ValueError(
-                f"--scale 维度 `{name or '?'}` 至少需要 2 个题项列（当前: {cols}）。示例: --scale \"服务质量=Q1,Q2,Q3\""
+                f"--scale 维度 `{name or '?'}` 至少需要 2 个题项列（当前: {tokens}）。示例: --scale \"服务质量=Q1,Q2,-Q3\""
             )
-        missing = [c for c in cols if c not in headers]
+        resolved: list[tuple[str, bool]] = []
+        missing: list[str] = []
+        for tok in tokens:
+            if tok in header_set:
+                resolved.append((tok, False))
+                continue
+            if tok.startswith("-") and tok[1:].strip() in header_set:
+                resolved.append((tok[1:].strip(), True))
+                continue
+            m_rev = REVERSE_SUFFIX_RE.match(tok)
+            if m_rev and m_rev.group(1).strip() in header_set:
+                resolved.append((m_rev.group(1).strip(), True))
+                continue
+            missing.append(tok)
         if missing:
             raise ValueError(f"--scale 维度 `{name}` 包含不存在的列: {missing}；可用列名: {headers}")
-        parsed.append((name, cols))
+        parsed.append((name, resolved))
     return parsed
 
 
@@ -804,15 +914,17 @@ def profile_csv(
     group_cols: list[str] | None = None,
     scale_specs: list[str] | None = None,
     sheet: str | None = None,
+    scale_range: str | None = None,
 ) -> dict[str, Any]:
     headers, rows, enc, parse_warnings, sheet_name = _read_table(path, sheet=sheet)
 
-    # --group 与 --scale 严格校验（#20）
+    # --group / --scale / --scale-range 严格校验（#20 + Issue #2 #6）
     requested_groups = [g.strip() for g in (group_cols or []) if g.strip()]
     missing_groups = [g for g in requested_groups if g not in headers]
     if missing_groups:
         raise ValueError(f"指定的分组列不存在: {missing_groups}；可用列名: {headers}")
     parsed_scales = _parse_scale_specs(scale_specs, headers)
+    explicit_scale_range = _parse_scale_range(scale_range)
 
     n_rows = len(rows)
     columns_info: list[dict[str, Any]] = []
@@ -1088,8 +1200,10 @@ def profile_csv(
 
     if parsed_scales:
         scales_out: list[dict[str, Any]] = []
-        for s_name, s_cols in parsed_scales:
-            s_res, s_means = _analyze_scale_reliability(s_name, s_cols, rows, likert_row_extractors)
+        for s_name, s_item_specs in parsed_scales:
+            s_res, s_means = _analyze_scale_reliability(
+                s_name, s_item_specs, rows, likert_row_extractors, explicit_range=explicit_scale_range
+            )
             scales_out.append(s_res)
             scale_composites[s_name] = s_means
             warnings.extend(s_res["warnings"])
@@ -1114,7 +1228,8 @@ def profile_csv(
         if scale_correlations:
             reliability["scale_correlations"] = scale_correlations
     elif len(active_likert_cols) >= 3:
-        ov_res, _ = _analyze_scale_reliability("全体量表题(自动聚合)", active_likert_cols, rows, likert_row_extractors)
+        ov_specs = [(c, False) for c in active_likert_cols]
+        ov_res, _ = _analyze_scale_reliability("全体量表题(自动聚合)", ov_specs, rows, likert_row_extractors)
         reliability["overall_likert"] = ov_res
         warnings.extend(ov_res["warnings"])
 
@@ -1192,14 +1307,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="零依赖科研数据剖析、问卷信度检验与防踩坑选图顾问脚本")
     parser.add_argument("file", type=Path, help="输入 CSV / TSV / XLSX 数据文件")
     parser.add_argument("--group", action="append", default=[], help="指定分组列名（可重复传入）")
-    parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，如 "服务质量=Q1,Q2,Q3"')
+    parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，支持 -Q3 或 Q3(R) 标记反向计分题，如 "满意度=Q1,Q2,-Q3"')
+    parser.add_argument("--scale-range", type=str, default=None, help='可选：显式指定反向题量表上下限，如 "1-5" 或 "1-7"（默认自动推断）')
     parser.add_argument("--sheet", type=str, default=None, help="指定 .xlsx 工作表名称或序号（默认第 1 个工作表）")
     parser.add_argument("--out", type=Path, default=None, help="完整剖析明细落盘 JSON 路径")
     parser.add_argument("--json", action="store_true", help="直接向标准输出打印 JSON")
     args = parser.parse_args(argv)
 
     try:
-        res = profile_csv(args.file, group_cols=args.group, scale_specs=args.scale, sheet=args.sheet)
+        res = profile_csv(
+            args.file,
+            group_cols=args.group,
+            scale_specs=args.scale,
+            sheet=args.sheet,
+            scale_range=args.scale_range,
+        )
         if args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1248,7 +1370,14 @@ def main(argv: list[str] | None = None) -> int:
                 a_txt = f"{s['cronbach_alpha']:.4f}" if s["cronbach_alpha"] is not None else "N/A"
                 cs = s.get("composite_stats")
                 m_txt = f" | 维度均分={cs['mean']}±{cs['std']}" if cs else ""
-                print(f"  {s['name']} ({s['n_items']}题, n={s['n_complete']}): α={a_txt} [{s['grade']}]{m_txt}")
+                rev_items = s.get("reversed_items") or []
+                rng = s.get("scale_range_used")
+                rev_txt = (
+                    f", 反向反转:{','.join(rev_items)}[{rng[0]:g}-{rng[1]:g}]"
+                    if (rev_items and rng)
+                    else ""
+                )
+                print(f"  {s['name']} ({s['n_items']}题{rev_txt}, n={s['n_complete']}): α={a_txt} [{s['grade']}]{m_txt}")
             for sc in rel.get("scale_correlations") or []:
                 p_txt = f", p={sc['p_value']}" if "p_value" in sc else ""
                 print(f"  [维度相关] {sc['scale_a']} × {sc['scale_b']}: r={sc['pearson_r']}{p_txt} (n={sc['n_pair']})")
