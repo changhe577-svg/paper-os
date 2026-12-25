@@ -198,7 +198,12 @@ class TestRenderChart(unittest.TestCase):
         # 验证中英 README 均嵌入同一套 Showcase 图并明确标注模拟数据
         readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
         readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
-        for name in expected_svgs:
+        # de-AI 对比卡在 README 中使用 PNG 版（SVG 源文件仍做合法性校验）
+        readme_figs = [
+            "deai_before_after.png" if name == "deai_before_after.svg" else name
+            for name in expected_svgs
+        ]
+        for name in readme_figs:
             self.assertIn(f"./examples/figures/{name}", readme_zh, f"README.md 缺少展示图 {name}")
             self.assertIn(f"./examples/figures/{name}", readme_en, f"README.en.md 缺少展示图 {name}")
         self.assertIn("模拟数据演示", readme_zh)
