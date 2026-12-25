@@ -4,6 +4,27 @@
 
 ## [3.3.0] - 2026-12-25
 
+### 一次性全量深度审计加固（对应 Issue #7：已打回 ×2 + P0 ×7 + P1 ×30 + P2 批量收口 + 仓库治理）
+- **Issue #4 已打回 2 项彻底修复**：
+  - `docx_audit.py word-count` 改用逐行状态机与单块非贪婪规则剥离章末衔接摘要，彻底解决多处衔接摘要注释导致全文清零问题；
+  - `profile_data.py --export-dims` 导出 CSV 保留所有非维度分析数值/量表列（如结果变量 `复购意愿`、控制变量）并新增可选 `--include-items`，直接打通「维度分 × 结果变量」散点/回归绘图。
+- **P0（7 项数据保护与解析正确性）全线封堵**：
+  - 4 个核心脚本全子命令 `--out` / `--export-dims` 统一 resolved-path 拦截覆写输入文件，并提供 `--no-clobber`（覆写非输入已有文件时向 `stderr` 明确提示）；
+  - `docx_audit.py embed-svg` 拒绝替换包含正文句子的非整段 marker、拒绝重复 marker 静默只替首个、互斥检查 `--replace-marker`/`--after-paragraph` 并校验 `--width-cm` 有限范围；
+  - `profile_data.py` 修复 `.xlsx` `t="n"` 日期单元格与 `date1904`（1904 日期系统）转换，禁止缺失 sheet XML 时静默回退冒充其他工作表；
+  - `profile_data.py` 严禁 `--scale` 维度内重复题项（防 α 虚高到 1.0）、越界量表值逐列计数告警并按缺失剔除（防反向反转出负分）、仅匹配标准千分位模式去逗号并支持分号分隔文件欧式小数（如 `1,5 → 1.5` 不再放大 10 倍）。
+- **P1（~30 项盲区覆盖与安全防护）全线补齐**：
+  - **Zip Bomb & SVG 安全**：`.docx`/`.xlsx` 解析统一加入条目数/单文件/总解压/压缩比与流式限长防护；`embed-svg` 拒绝 `<!DOCTYPE`/`<!ENTITY` 并自动剥离 `<script>`、`<foreignObject>`、`on*` 事件与外部 `<image>` 引用；
+  - **`docx_audit.py`**：残留 `【插图】` 纳入硬阻断；脚注/尾注/页眉/页脚纳入占位符与数字守恒核验（跳过页码域防误报）；精准过滤「表1展示了…见下表」叙述句不再误判题注；支持编号式参考文献标题（如 `5 参考文献`）；默认扫描表格、`--paragraphs` 越界报错、千分位 `1,000 == 1000` 等价守恒、`scan --strict`、GBK `.md` 自动解码、`--tolerance nan` 与 `state.json` 空配额校验；
+  - **`verify_refs.py`**：支持编号式参考文献标题、数字+著者年混排双制式审计、表格/脚注引用抽取、排除年份 `[2024]`/变量下标 `x[1]`；`check-doi` 清洗尾随中文标点、去重、跳过 `#` 注释行并拒绝 HTTP 200 空响应 `{}`；APA 7 完整按 `Family, G. M.` 与 `&` 格式化；非期刊 `[D]/[C]/[M]/[EB/OL]` 字段完整保留与 BibTeX 类型/key 去重转义；`import-bib` 支持 `@string` 宏展开、LaTeX 反转义与未闭合条目容错恢复；`search-title` 校验 `--limit`、综述降权提示与非官方 `--api-base` 拦截泄露 `api_key`；
+  - **`profile_data.py`**：货币列正确判 `numeric`、`50%`/`0.6` 混排与 `≤10%` 脏值显式告警并修正 `n_valid`、切换 SPSS 标准无偏样本偏度 $G_1$、姓名/邮箱/微信/手机号/身份证隔离零原值进 JSON、列向量预解析 + C 级 `map` 内积加速相关矩阵、`.xlsx` 跳过隐藏首表并告警合并单元格与无缓存公式、智能识别中文缺失词、超宽行告警、`--scale` 拒空/拒纯文本列/常量题 CITC 告警/拒维度重名与撞列名、`1e308` 防溢出、合法日历日期校验与含逗号列名转义；
+  - **`render_chart.py`**：画布尺寸合法校验、XML 非法控制字符清洗、超长标题自动折行、多行自适应图例、截断标签防重名、热力图多列防冲出画布与去重校验、`scatter`/`line` `clipPath` 裁剪、折线横轴自然排序与缺口断开、大样本散点体积预警与 `--max-points` 抽样。
+- **P2、展示复现与仓库治理全面收口**：
+  - 新增 `scripts/generate_showcase.py` 一键刷新 5 张最新科研 SVG（含口径注脚与 `clipPath`）与 4 张苹果风终端演示卡；重写 `examples/end-to-end-walkthrough.md` 完整覆盖 Stage 1–6 且全部使用仓库真实文件与实测输出；优化压缩 `assets/hero-banner.jpg`（158 KB）与 `workflow-showcase.jpg`（163 KB）；
+  - `install.sh` / `install.ps1` 默认目标统一为 `claude`、支持 `--target claude` 空格参数、`--keep-backups` 自动修剪旧备份、复制排除 `__pycache__`；
+  - `validate_repo.py` 补全 Markdown 锚点、徽章版本、`CHANGELOG`、`prompt-lite`、展示 SVG 时效、真实测试数（65 项）与 OOXML 内部 XML 隐私扫描；CI 升级为 6 节点矩阵（含 Python 3.13 + Action SHA 固定 + 真实 `--apply` 隔离实测）；
+  - 统一 4 份插件清单、实现中英 README 内容等价、`.gitignore` 纳入 `paper_workspace/` 并补齐 `CONTRIBUTING.md`、`SECURITY.md`、Issue/PR 模板。
+
 ### 0→1 阶段衔接闭环增强（对应 Issue #4 全流程模拟跑 4 个真缺口 + 4 个小项）
 - **`docx_audit.py embed-svg` 纯标准库安全嵌入矢量 SVG 到 `.docx`（#1）**：
   - 彻底打通 `render_chart.py` → Word 终稿的最后一公里（解决 `python-docx` 不识别 SVG 报错问题）；

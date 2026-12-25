@@ -3,66 +3,67 @@
   <title>小样本分组配送耗时分布（n=6/组 · 模拟数据演示）</title>
   <defs>
     <style>text { font-family: 'Microsoft YaHei', 'SimSun', 'PingFang SC', 'Noto Sans CJK SC', 'Times New Roman', sans-serif; fill: #1F2937; }</style>
+    <clipPath id="plot-clip"><rect x="74.00" y="52.00" width="618.00" height="342.00"/></clipPath>
   </defs>
   <rect x="0" y="0" width="720" height="460" fill="#FFFFFF"/>
-  <text x="360.0" y="28" text-anchor="middle" font-size="15" font-weight="600">小样本分组配送耗时分布（n=6/组 · 模拟数据演示）</text>
+  <text x="360.0" y="26.0" text-anchor="middle" font-size="15" font-weight="600">小样本分组配送耗时分布（n=6/组 · 模拟数据演示）</text>
   <line x1="74.0" y1="394.00" x2="692.0" y2="394.00" stroke="#E5E7EB" stroke-width="0.9"/>
   <line x1="69.0" y1="394.00" x2="74.0" y2="394.00" stroke="#1F2937" stroke-width="1.2"/>
   <text x="65.0" y="398.00" text-anchor="end" font-size="11">10</text>
-  <line x1="74.0" y1="325.20" x2="692.0" y2="325.20" stroke="#E5E7EB" stroke-width="0.9"/>
-  <line x1="69.0" y1="325.20" x2="74.0" y2="325.20" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="65.0" y="329.20" text-anchor="end" font-size="11">20</text>
-  <line x1="74.0" y1="256.40" x2="692.0" y2="256.40" stroke="#E5E7EB" stroke-width="0.9"/>
-  <line x1="69.0" y1="256.40" x2="74.0" y2="256.40" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="65.0" y="260.40" text-anchor="end" font-size="11">30</text>
-  <line x1="74.0" y1="187.60" x2="692.0" y2="187.60" stroke="#E5E7EB" stroke-width="0.9"/>
-  <line x1="69.0" y1="187.60" x2="74.0" y2="187.60" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="65.0" y="191.60" text-anchor="end" font-size="11">40</text>
-  <line x1="74.0" y1="118.80" x2="692.0" y2="118.80" stroke="#E5E7EB" stroke-width="0.9"/>
-  <line x1="69.0" y1="118.80" x2="74.0" y2="118.80" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="65.0" y="122.80" text-anchor="end" font-size="11">50</text>
-  <line x1="74.0" y1="50.00" x2="692.0" y2="50.00" stroke="#E5E7EB" stroke-width="0.9"/>
-  <line x1="69.0" y1="50.00" x2="74.0" y2="50.00" stroke="#1F2937" stroke-width="1.2"/>
-  <text x="65.0" y="54.00" text-anchor="end" font-size="11">60</text>
-  <line x1="74.0" y1="50.0" x2="74.0" y2="394.0" stroke="#1F2937" stroke-width="1.3"/>
+  <line x1="74.0" y1="325.60" x2="692.0" y2="325.60" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="325.60" x2="74.0" y2="325.60" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="329.60" text-anchor="end" font-size="11">20</text>
+  <line x1="74.0" y1="257.20" x2="692.0" y2="257.20" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="257.20" x2="74.0" y2="257.20" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="261.20" text-anchor="end" font-size="11">30</text>
+  <line x1="74.0" y1="188.80" x2="692.0" y2="188.80" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="188.80" x2="74.0" y2="188.80" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="192.80" text-anchor="end" font-size="11">40</text>
+  <line x1="74.0" y1="120.40" x2="692.0" y2="120.40" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="120.40" x2="74.0" y2="120.40" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="124.40" text-anchor="end" font-size="11">50</text>
+  <line x1="74.0" y1="52.00" x2="692.0" y2="52.00" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="52.00" x2="74.0" y2="52.00" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="56.00" text-anchor="end" font-size="11">60</text>
+  <line x1="74.0" y1="52.0" x2="74.0" y2="394.0" stroke="#1F2937" stroke-width="1.3"/>
   <line x1="74.0" y1="394.0" x2="692.0" y2="394.0" stroke="#1F2937" stroke-width="1.3"/>
   <text x="383.0" y="446" text-anchor="middle" font-size="12.5" font-weight="500">分组</text>
-  <text x="20" y="222.0" text-anchor="middle" font-size="12.5" font-weight="500" transform="rotate(-90 20 222.0)">配送耗时（分钟）</text>
+  <text x="20" y="223.0" text-anchor="middle" font-size="12.5" font-weight="500" transform="rotate(-90 20 223.0)">配送耗时（分钟）</text>
   <line x1="177.00" y1="394.0" x2="177.00" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
   <text x="177.00" y="414.0" text-anchor="middle" font-size="11.5">对照组</text>
-  <circle cx="159.00" cy="131.18" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="181.25" cy="154.58" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="167.50" cy="109.17" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="189.75" cy="142.88" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="176.00" cy="125.68" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="162.25" cy="97.47" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <line x1="177.00" y1="113.30" x2="177.00" y2="139.96" stroke="#111827" stroke-width="1.6"/>
-  <line x1="166.20" y1="113.30" x2="187.80" y2="113.30" stroke="#111827" stroke-width="1.3"/>
-  <line x1="166.20" y1="139.96" x2="187.80" y2="139.96" stroke="#111827" stroke-width="1.3"/>
-  <line x1="153.00" y1="128.43" x2="201.00" y2="128.43" stroke="#111827" stroke-width="2.6"/>
+  <circle cx="159.00" cy="132.71" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="181.25" cy="155.97" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="167.50" cy="110.82" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="189.75" cy="144.34" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="176.00" cy="127.24" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="162.25" cy="99.20" r="4.2" fill="#0072B2" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <line x1="177.00" y1="114.93" x2="177.00" y2="141.43" stroke="#111827" stroke-width="1.6"/>
+  <line x1="166.20" y1="114.93" x2="187.80" y2="114.93" stroke="#111827" stroke-width="1.3"/>
+  <line x1="166.20" y1="141.43" x2="187.80" y2="141.43" stroke="#111827" stroke-width="1.3"/>
+  <line x1="153.00" y1="129.98" x2="201.00" y2="129.98" stroke="#111827" stroke-width="2.6"/>
   <line x1="383.00" y1="394.0" x2="383.00" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
   <text x="383.00" y="414.0" text-anchor="middle" font-size="11.5">智能分单</text>
-  <circle cx="365.00" cy="245.39" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="387.25" cy="260.53" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="373.50" cy="230.26" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="395.75" cy="252.96" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="382.00" cy="227.50" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="368.25" cy="263.97" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <line x1="383.00" y1="234.04" x2="383.00" y2="258.64" stroke="#111827" stroke-width="1.6"/>
-  <line x1="372.20" y1="234.04" x2="393.80" y2="234.04" stroke="#111827" stroke-width="1.3"/>
-  <line x1="372.20" y1="258.64" x2="393.80" y2="258.64" stroke="#111827" stroke-width="1.3"/>
-  <line x1="359.00" y1="249.18" x2="407.00" y2="249.18" stroke="#111827" stroke-width="2.6"/>
+  <circle cx="365.00" cy="246.26" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="387.25" cy="261.30" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="373.50" cy="231.21" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="395.75" cy="253.78" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="382.00" cy="228.47" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="368.25" cy="264.72" r="4.2" fill="#E69F00" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <line x1="383.00" y1="234.97" x2="383.00" y2="259.42" stroke="#111827" stroke-width="1.6"/>
+  <line x1="372.20" y1="234.97" x2="393.80" y2="234.97" stroke="#111827" stroke-width="1.3"/>
+  <line x1="372.20" y1="259.42" x2="393.80" y2="259.42" stroke="#111827" stroke-width="1.3"/>
+  <line x1="359.00" y1="250.02" x2="407.00" y2="250.02" stroke="#111827" stroke-width="2.6"/>
   <line x1="589.00" y1="394.0" x2="589.00" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
   <text x="589.00" y="414.0" text-anchor="middle" font-size="11.5">前置仓协同</text>
-  <circle cx="571.00" cy="329.33" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="593.25" cy="316.94" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="579.50" cy="338.27" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="601.75" cy="321.07" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="588.00" cy="340.34" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <circle cx="574.25" cy="311.44" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
-  <line x1="589.00" y1="317.98" x2="589.00" y2="336.04" stroke="#111827" stroke-width="1.6"/>
-  <line x1="578.20" y1="317.98" x2="599.80" y2="317.98" stroke="#111827" stroke-width="1.3"/>
-  <line x1="578.20" y1="336.04" x2="599.80" y2="336.04" stroke="#111827" stroke-width="1.3"/>
-  <line x1="565.00" y1="325.20" x2="613.00" y2="325.20" stroke="#111827" stroke-width="2.6"/>
+  <circle cx="571.00" cy="329.70" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="593.25" cy="317.39" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="579.50" cy="338.60" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="601.75" cy="321.50" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="588.00" cy="340.65" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <circle cx="574.25" cy="311.92" r="4.2" fill="#009E73" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="0.9"/>
+  <line x1="589.00" y1="318.42" x2="589.00" y2="336.37" stroke="#111827" stroke-width="1.6"/>
+  <line x1="578.20" y1="318.42" x2="599.80" y2="318.42" stroke="#111827" stroke-width="1.3"/>
+  <line x1="578.20" y1="336.37" x2="599.80" y2="336.37" stroke="#111827" stroke-width="1.3"/>
+  <line x1="565.00" y1="325.60" x2="613.00" y2="325.60" stroke="#111827" stroke-width="2.6"/>
   <text x="692.0" y="456" text-anchor="end" font-size="10" fill="#6B7280">粗横线: 中位数 | 须线: IQR (Q1–Q3)</text>
 </svg>

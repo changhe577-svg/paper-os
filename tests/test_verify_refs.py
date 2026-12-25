@@ -117,6 +117,45 @@ def _make_handler(state: _MockState):
                     }
                 }
                 self._send_json(200, payload)
+            elif "10.9999%2Fempty-200" in self.path:
+                self._send_json(200, {})
+            elif "10.9999%2Fnone-year" in self.path:
+                self._send_json(
+                    200,
+                    {
+                        "message": {
+                            "DOI": "10.9999/none-year",
+                            "title": ["Paper Without Valid Year"],
+                            "author": [{"family": "Smith", "given": "John"}],
+                            "container-title": ["Test Journal"],
+                            "issued": {"date-parts": [[None]]},
+                        }
+                    },
+                )
+            elif parsed.path == "/openalex_review_vs_orig":
+                self._send_json(
+                    200,
+                    {
+                        "results": [
+                            {
+                                "doi": "https://doi.org/10.9999/rev-1",
+                                "display_name": "E-S-QUAL: A systematic review of service quality scales",
+                                "publication_year": 2022,
+                                "cited_by_count": 9000,
+                                "authorships": [{"author": {"display_name": "Bob Reviewer"}}],
+                                "primary_location": {"source": {"display_name": "Review Journal"}},
+                            },
+                            {
+                                "doi": "https://doi.org/10.1177/1094670504271156",
+                                "display_name": "E-S-QUAL: A Multiple-Item Scale for Assessing Electronic Service Quality",
+                                "publication_year": 2005,
+                                "cited_by_count": 4800,
+                                "authorships": [{"author": {"display_name": "A. Parasuraman"}}],
+                                "primary_location": {"source": {"display_name": "Journal of Service Research"}},
+                            },
+                        ]
+                    },
+                )
             elif parsed.path == "/openalex_flaky":
                 state.last_openalex_query = qs
                 state.flaky_hits += 1
@@ -301,7 +340,7 @@ class TestVerifyRefs(unittest.TestCase):
         self.assertNotIn("mailto:", self.state.last_user_agent)
         self.assertNotIn("@", self.state.last_user_agent)
         self.assertIn("github.com/changhe577-svg/paper-os", self.state.last_user_agent)
-        self.assertIn("Ashish Vaswani (2017)", r_ok.stdout)
+        self.assertIn("Vaswani, A. (2017)", r_ok.stdout)
 
         # 1b) 用户显式传入 --mailto 或设环境变量 PAPER_OS_MAILTO 时才附带其自填邮箱
         oa_base = f"http://{self.host}:{self.port}/openalex"
@@ -356,7 +395,7 @@ class TestVerifyRefs(unittest.TestCase):
         base = f"http://{self.host}:{self.port}/openalex"
         r = run_cli("search-title", "Attention Is All You Need", "--style", "apa7", "--api-base", base)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Ashish Vaswani (2017)", r.stdout)
+        self.assertIn("Vaswani, A. (2017)", r.stdout)
 
         meta_file = self.tmp_dir / "meta.json"
         meta_file.write_text(
@@ -588,6 +627,177 @@ class TestVerifyRefs(unittest.TestCase):
         self.assertEqual(len(dr["duplicates"]), 1)
         self.assertIn("商业研究, 2025(2): 12-21.", r_ris.stdout)
         self.assertIn("缺失字段", r_ris.stdout)
+
+    # --- Issue #7: P0-1 / P1 / P2 全量回归测试 ---
+    def test_issue7_check_doi_cleaning_dedup_comments_empty200_and_none_year(self) -> None:
+        base = f"http://{self.host}:{self.port}/works"
+        doi_file = self.tmp_dir / "dois.txt"
+        doi_file.write_text(
+            "# 文献列表注释行\n"
+            "10.1038/s41586-021-03819-2。 # 带中文句号和行内注释\n"
+            "https://doi.org/10.1038/s41586-021-03819-2，\n",
+            encoding="utf-8",
+        )
+        # P0-1: --out 不可覆写输入文件
+        r_ow = run_cli("check-doi", "--file", str(doi_file), "--api-base", base, "--out", str(doi_file))
+        self.assertNotEqual(r_ow.returncode, 0)
+
+        out_json = self.tmp_dir / "doi_res.json"
+        r = run_cli("check-doi", "--file", str(doi_file), "--api-base", base, "--out", str(out_json))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        d = json.loads(out_json.read_text(encoding="utf-8"))
+        self.assertEqual(d["total"], 1)
+        self.assertEqual(d["verified"], 1)
+        self.assertEqual(d["deduplicated_skipped"], 1)
+
+        # HTTP 200 空响应 {} 绝不能算 VERIFIED
+        r_empty = run_cli("check-doi", "10.9999/empty-200", "--api-base", base)
+        self.assertEqual(r_empty.returncode, 2, r_empty.stdout)
+        self.assertIn("INVALID_RESPONSE", r_empty.stdout)
+
+        # Crossref 年份为 None 不得把 "None" 拼进格式化条目
+        r_none = run_cli("check-doi", "10.9999/none-year", "--api-base", base)
+        self.assertEqual(r_none.returncode, 0, r_none.stdout + r_none.stderr)
+        self.assertNotIn("None", r_none.stdout)
+
+    def test_issue7_apa7_non_journal_fields_bibtex_resilience_and_format_guards(self) -> None:
+        # 1) 非期刊类型字段保留（[D]school / [C]booktitle / [EB/OL]url / [M]publisher）、@string 展开、LaTeX 转义、未闭合容错、BibTeX 回导出类型与 key 去重
+        bib_raw = "\n".join(
+            [
+                '@string{J_MGMT = "Management Science"}',
+                "@article{broken_unclosed,",
+                "  author = {Broken Author},",
+                "  title = {Missing closing brace",
+                "",
+                "@article{smith2024a,",
+                '  author = {John Smith and Jane Doe},',
+                '  title = {R\\&D \\"Uber 50\\% Efficiency},',
+                "  journal = J_MGMT,",
+                "  year = {2024}",
+                "}",
+                "@phdthesis{smith2024b,",
+                "  author = {John Smith},",
+                "  title = {Supply Chain Resilience},",
+                "  school = {Tsinghua University},",
+                "  address = {Beijing},",
+                "  year = {2024}",
+                "}",
+                "@inproceedings{li2023,",
+                "  author = {Wei Li},",
+                "  title = {Cold Chain Routing},",
+                "  booktitle = {Proc. of ICML 2023},",
+                "  publisher = {PMLR},",
+                "  year = {2023},",
+                "  pages = {10--20}",
+                "}",
+                "@misc{web2025,",
+                "  author = {OpenAI},",
+                "  title = {Technical Report},",
+                "  url = {https://example.org/report},",
+                "  year = {2025}",
+                "}",
+            ]
+        )
+        bib_file = self.tmp_dir / "mixed_types.bib"
+        bib_file.write_text(bib_raw, encoding="utf-8")
+
+        # GB/T 7714 应保留全部非期刊字段且不丢后续条目
+        r_gbt = run_cli("import-bib", str(bib_file), "--style", "gbt7714")
+        self.assertEqual(r_gbt.returncode, 0, r_gbt.stdout + r_gbt.stderr)
+        self.assertIn("Management Science", r_gbt.stdout)
+        self.assertIn("R&D Ü", r_gbt.stdout)
+        self.assertIn("Tsinghua University", r_gbt.stdout)
+        self.assertIn("[C]//Proc. of ICML 2023", r_gbt.stdout)
+        self.assertIn("https://example.org/report", r_gbt.stdout)
+        self.assertIn("未闭合", r_gbt.stdout)
+
+        # APA 7 作者缩写与 & 符号
+        r_apa = run_cli("import-bib", str(bib_file), "--style", "apa7")
+        self.assertEqual(r_apa.returncode, 0, r_apa.stdout + r_apa.stderr)
+        self.assertIn("Smith, J., & Doe, J. (2024)", r_apa.stdout)
+        self.assertIn("Tsinghua University", r_apa.stdout)
+
+        # BibTeX 回导出正确保留类型与唯一 key（smith2024 与 smith2024a 不撞键）
+        r_bib_out = run_cli("import-bib", str(bib_file), "--style", "bibtex")
+        self.assertEqual(r_bib_out.returncode, 0, r_bib_out.stdout + r_bib_out.stderr)
+        self.assertIn("@phdthesis{", r_bib_out.stdout)
+        self.assertIn("@inproceedings{", r_bib_out.stdout)
+        self.assertIn("@misc{", r_bib_out.stdout)
+        self.assertIn("school", r_bib_out.stdout)
+        self.assertIn("booktitle", r_bib_out.stdout)
+        self.assertIn("john2024,", r_bib_out.stdout)
+        self.assertIn("john2024a,", r_bib_out.stdout)
+
+        # format: authors 为单个字符串不逐字拆名；顶层非数组 JSON 报错而非静默空转
+        str_auth = self.tmp_dir / "str_auth.json"
+        str_auth.write_text(
+            json.dumps([{"authors": "John Smith and Jane Doe", "title": "String Authors", "journal": "Nature", "year": "2024"}]),
+            encoding="utf-8",
+        )
+        r_sa = run_cli("format", str(str_auth), "--style", "apa7")
+        self.assertEqual(r_sa.returncode, 0, r_sa.stdout + r_sa.stderr)
+        self.assertIn("Smith, J., & Doe, J. (2024)", r_sa.stdout)
+
+        bad_json = self.tmp_dir / "not_array.json"
+        bad_json.write_text('{"foo": "bar"}', encoding="utf-8")
+        r_bad_fmt = run_cli("format", str(bad_json))
+        self.assertNotEqual(r_bad_fmt.returncode, 0)
+
+    def test_issue7_audit_docx_numbered_refs_mixed_tables_and_brackets(self) -> None:
+        # 1) 编号式参考文献「5 参考文献」+ 表格内引用 + 正文非引用 [2024] / x[1] 不误报
+        doc_tbl = self.tmp_dir / "tbl_and_num_refs.docx"
+        body = (
+            "<w:p><w:r><w:t>正文回顾了[2024]年数据与公式变量 x[9]，核心方法参考前人研究[1]。</w:t></w:r></w:p>"
+            "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格指标依据文献[2]</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>5 参考文献</w:t></w:r></w:p>'
+            "<w:p><w:r><w:t>[1] 张三. 研究一[J]. 管理世界, 2024.</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>[2] 李四. 研究二[J]. 商业研究, 2025.</w:t></w:r></w:p>"
+            "<w:sectPr/>"
+        )
+        with zipfile.ZipFile(doc_tbl, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", f"{W_HEADER}<w:document {DOC_NS}><w:body>{body}</w:body></w:document>")
+        r_tbl = run_cli("audit-docx", str(doc_tbl))
+        self.assertEqual(r_tbl.returncode, 0, r_tbl.stdout + r_tbl.stderr)
+
+        # 2) 数字 + APA 著者年混排：不得因存在 [1] 而忽略缺失的 (Ghost, 2023)
+        mixed_doc = self.tmp_dir / "mixed_cite.docx"
+        make_docx(
+            mixed_doc,
+            [
+                ("Heading1", "1 引言"),
+                ("", "已有研究[1]与后续发现 (Ghost, 2023) 均值得关注。"),
+                ("Heading1", "参考文献"),
+                ("", "[1] 张三. 研究一[J]. 管理世界, 2024."),
+            ],
+        )
+        out_mix = self.tmp_dir / "mix.json"
+        r_mix = run_cli("audit-docx", str(mixed_doc), "--out", str(out_mix))
+        self.assertEqual(r_mix.returncode, 2, r_mix.stdout)
+        md = json.loads(out_mix.read_text(encoding="utf-8"))
+        self.assertEqual(md["citation_system"], "mixed")
+        self.assertIn("ghost, 2023", md["summary"]["dangling_citations"])
+
+    def test_issue7_search_title_limit_review_demotion_and_api_key_guard(self) -> None:
+        base = f"http://{self.host}:{self.port}/openalex"
+        # --limit -1 必须报错而非输出 Top 14
+        r_neg = run_cli("search-title", "Attention Is All You Need", "--limit", "-1", "--api-base", base)
+        self.assertNotEqual(r_neg.returncode, 0)
+
+        # 综述压过原论文：原论文应排 #1（即使综述被引更高）
+        rev_base = f"http://{self.host}:{self.port}/openalex_review_vs_orig"
+        out_rev = self.tmp_dir / "rev.json"
+        r_rev = run_cli("search-title", "E-S-QUAL: A Multiple-Item Scale for Assessing Electronic Service Quality", "--api-base", rev_base, "--out", str(out_rev))
+        self.assertEqual(r_rev.returncode, 0, r_rev.stdout + r_rev.stderr)
+        rd = json.loads(out_rev.read_text(encoding="utf-8"))
+        self.assertEqual(rd["candidates"][0]["meta"]["doi"], "10.1177/1094670504271156")
+
+        # 自定义非官方 --api-base 不发送 api_key 到第三方（这里使用本地不可达第三方主机名验证在发请求前已剥离警告）
+        # 我们改用 mock 但构造不可信域名测试 _rerank/search 逻辑会触发安全拦截提示
+        r_third = run_cli(
+            "search-title", "Test", "--api-base", "http://untrusted-proxy.invalid:1/works",
+            "--api-key", "secret-test-key", "--no-fallback",
+        )
+        self.assertIn("安全拦截", r_third.stderr)
 
 
 if __name__ == "__main__":

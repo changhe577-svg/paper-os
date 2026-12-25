@@ -257,6 +257,69 @@ class TestRepoAndInstall(unittest.TestCase):
         self.assertIn("不保证绕过任何第三方检测工具", readme_zh)
         self.assertIn("仅查完整性", readme_zh)
 
+    # --- Issue #7: 安装脚本统一默认值/空格参数/备份修剪/无__pycache__、CI 3.13 + SHA Pin、walkthrough 与治理文件 ---
+    def test_issue7_installers_ci_walkthrough_and_governance(self) -> None:
+        sh_txt = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+        ps_txt = (ROOT / "scripts" / "install.ps1").read_text(encoding="utf-8")
+        # 默认目标对齐为 claude
+        self.assertIn('TARGET="claude"', sh_txt)
+        self.assertIn('$Target = "claude"', ps_txt)
+        self.assertIn("__pycache__", sh_txt)
+        self.assertIn("__pycache__", ps_txt)
+        self.assertIn("KEEP_BACKUPS", sh_txt)
+        self.assertIn("KeepBackups", ps_txt)
+
+        # CI 含 Python 3.13、SHA pin 与真 --apply 验证
+        wf = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+        self.assertIn('"3.13"', wf)
+        self.assertIn("actions/checkout@11d5960a326750d5838078e36cf38b85af677262", wf)
+        self.assertIn("actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065", wf)
+        self.assertIn("--apply", wf)
+        self.assertIn("-Apply", wf)
+
+        # walkthrough 不再引用不存在的 coldchain_exp.csv，且完整覆盖 Stage 1..6
+        wt = (ROOT / "examples" / "end-to-end-walkthrough.md").read_text(encoding="utf-8")
+        self.assertNotIn("coldchain_exp.csv", wt)
+        for st in ("Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"):
+            self.assertIn(st, wt)
+        self.assertIn("examples/data/experiment_small_n.csv", wt)
+
+        # 正式展示生成器与建议级治理文件存在
+        for rel in (
+            "scripts/generate_showcase.py",
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+            ".github/ISSUE_TEMPLATE/bug_report.md",
+            ".github/ISSUE_TEMPLATE/feature_request.md",
+            ".github/pull_request_template.md",
+        ):
+            self.assertTrue((ROOT / rel).is_file(), f"缺少文件: {rel}")
+        self.assertIn("paper_workspace/", (ROOT / ".gitignore").read_text(encoding="utf-8"))
+
+        # .codex-plugin/plugin.json 不再无条件承诺 300 DPI（准确说明 SVG 矢量或 300 DPI matplotlib）
+        codex_json = (ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8")
+        self.assertIn("SVG", codex_json)
+
+        # 实测 install.sh 支持空格参数 --target claude 且不拷贝 __pycache__
+        bash = shutil.which("bash")
+        if not bash:
+            git_exe = shutil.which("git")
+            if git_exe:
+                cand = Path(git_exe).resolve().parent.parent / "bin" / "bash.exe"
+                if cand.is_file():
+                    bash = str(cand)
+        if bash:
+            env = dict(os.environ)
+            env["HOME"] = str(self.tmp_home)
+            r_space = subprocess.run(
+                [bash, str(ROOT / "scripts" / "install.sh"), "--target", "claude", "--keep-backups", "2", "--apply"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+            )
+            self.assertEqual(r_space.returncode, 0, r_space.stdout + r_space.stderr)
+            inst = self.tmp_home / ".claude" / "skills" / "paper-os"
+            self.assertTrue((inst / "SKILL.md").is_file())
+            self.assertEqual(list(inst.rglob("__pycache__")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

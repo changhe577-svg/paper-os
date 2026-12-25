@@ -27,7 +27,7 @@
   <circle cx="116" cy="446" r="5" fill="#27c93f"/>
   <text x="80" y="484" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" font-weight="600" fill="#64d2ff" xml:space="preserve">$ render_chart.py scatter survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --out fig4.svg</text>
   <text x="80" y="513" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#30d158" xml:space="preserve">=== SVG 出版级科研图已生成: examples/figures/fig4_scatter_ols.svg (720x460, utf-8-sig) ===</text>
-  <text x="80" y="542" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#f5f5f7" xml:space="preserve">图型: scatter | 摘要: {'kind': 'scatter', 'points': 120, 'n_total': 120, 'sample_basis': …</text>
+  <text x="80" y="542" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#f5f5f7" xml:space="preserve">图型: scatter | 摘要: {'kind': 'scatter', 'points': 120, 'plotted_points': 120, 'plotted_sampled': …</text>
   <text x="80" y="571" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#ffd60a" xml:space="preserve">[口径] pairwise_complete (120/120)（请确认与正文统计表汇报的样本口径一致）</text>
   <text x="480" y="632" text-anchor="middle" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" fill="#86868b">模拟数据演示 · 输出为脚本真实运行结果 · paper-os</text>
 </svg>

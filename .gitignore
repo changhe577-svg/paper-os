@@ -16,3 +16,6 @@ desktop.ini
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Paper OS local working state
+paper_workspace/

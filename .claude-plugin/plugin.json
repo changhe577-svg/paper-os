@@ -12,15 +12,11 @@
   "keywords": [
     "academic-paper",
     "thesis",
-    "paper-writing",
     "scientific-figures",
     "citation-verification",
-    "gbt7714",
     "docx",
-    "ooxml",
     "humanizer",
-    "de-ai",
-    "agent-skill"
+    "chinese"
   ],
   "skills": [
     "./skills/paper-os"

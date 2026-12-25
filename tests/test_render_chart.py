@@ -218,6 +218,121 @@ class TestRenderChart(unittest.TestCase):
             self.assertEqual(r.returncode, 0, f"复现 {cmd} 失败: {r.stdout}\n{r.stderr}")
             assert_valid_svg(self, out_svg)
 
+    # --- Issue #7: P0-1 / P1 / P2 全量回归测试 ---
+    def test_issue7_overwrite_canvas_validation_ctrl_chars_and_dup_heatmap_cols(self) -> None:
+        csv_path = self.tmp_dir / "ctrl.csv"
+        csv_path.write_text("分组,指标A,指标B\n甲\x07组,10,20\n甲\x07组,12,24\n乙\x0b组,15,30\n乙\x0b组,18,35\n", encoding="utf-8")
+        orig_bytes = csv_path.read_bytes()
+
+        # P0-1: --out 不可覆写输入文件
+        r_ow = run_cli("bar", str(csv_path), "--x", "分组", "--y", "指标A", "--out", str(csv_path))
+        self.assertNotEqual(r_ow.returncode, 0)
+        self.assertEqual(csv_path.read_bytes(), orig_bytes)
+
+        # P1: 画布负尺寸或过小尺寸必须报错拒绝（防止负 viewBox）
+        self.assertNotEqual(
+            run_cli("bar", str(csv_path), "--x", "分组", "--y", "指标A", "--width", "-100", "--out", str(self.tmp_dir / "neg.svg")).returncode,
+            0,
+        )
+        self.assertNotEqual(
+            run_cli("bar", str(csv_path), "--x", "分组", "--y", "指标A", "--width", "50", "--height", "50", "--out", str(self.tmp_dir / "tiny.svg")).returncode,
+            0,
+        )
+
+        # P1: 含非法 XML 控制字符（\x07 / \x0b / \x0c）的数据与标题必须生成合法 SVG XML
+        out_ctrl = self.tmp_dir / "ctrl_ok.svg"
+        r_ctrl = run_cli(
+            "bar", str(csv_path), "--x", "分组", "--y", "指标A",
+            "--title", "标题含\x0c控制\x07字符", "--out", str(out_ctrl),
+        )
+        self.assertEqual(r_ctrl.returncode, 0, r_ctrl.stdout + r_ctrl.stderr)
+        assert_valid_svg(self, out_ctrl)
+
+        # P2: heatmap --cols 重复列名（a,a）必须报错拒绝
+        r_dup = run_cli("heatmap", str(csv_path), "--cols", "指标A,指标A", "--out", str(self.tmp_dir / "dup.svg"))
+        self.assertNotEqual(r_dup.returncode, 0)
+
+    def test_issue7_line_sorting_gap_break_scatter_clippath_and_layout_warnings(self) -> None:
+        # 1) P1: line 横轴乱序自动排序（10月/1月/2月/3月）+ 缺口断开不直连（系列B缺2月）
+        line_csv = self.tmp_dir / "unsorted_gap.csv"
+        line_csv.write_text(
+            "月份,策略,值\n"
+            "10月,A,80\n1月,A,50\n2月,A,60\n3月,A,70\n"
+            "1月,B,40\n3月,B,65\n10月,B,85\n",
+            encoding="utf-8",
+        )
+        out_line = self.tmp_dir / "line_sorted_gap.svg"
+        r_line = run_cli("line", str(line_csv), "--x", "月份", "--y", "值", "--hue", "策略", "--out", str(out_line))
+        self.assertEqual(r_line.returncode, 0, r_line.stdout + r_line.stderr)
+        svg_line = out_line.read_text(encoding="utf-8")
+        assert_valid_svg(self, out_line)
+        # 1月 必须在 2月 与 10月 之前出现，且系列 B 断开成两段（总 polyline 数量至少为 2：A 一段 + B 的 3月-10月 一段，且报缺口提醒）
+        self.assertLess(svg_line.index(">1月<"), svg_line.index(">2月<"))
+        self.assertLess(svg_line.index(">2月<"), svg_line.index(">10月<"))
+        self.assertIn("缺失断点", r_line.stdout)
+        self.assertIn('clip-path="url(#plot-clip)"', svg_line)
+
+        # 2) P1: scatter 回归线与 95% CI 必须受 clipPath 裁剪；60字超长标题自动折行预警；hue=12 多行图例预警；超长标签截断不重名
+        rows = ["类别,分组,X,Y"]
+        for i in range(1, 25):
+            lbl = "非常长的实验条件前缀名称相同部分_后缀A" if i % 2 == 0 else "非常长的实验条件前缀名称相同部分_后缀B"
+            hue = f"组别{((i - 1) % 12) + 1}"
+            rows.append(f"{lbl},{hue},{i},{i * 2.1 + (i % 3)}")
+        rich_csv = self.tmp_dir / "layout_stress.csv"
+        rich_csv.write_text("\n".join(rows), encoding="utf-8")
+
+        long_title = "这是一个超过六十个中文字符的超级冗长学术图表标题用于验证自动折行机制以及布局溢出警告功能是否能够正常工作避免文字冲出左右画布边界"
+        out_scat = self.tmp_dir / "scat_clip.svg"
+        r_scat = run_cli(
+            "scatter", str(rich_csv), "--x", "X", "--y", "Y", "--hue", "分组",
+            "--title", long_title, "--out", str(out_scat),
+        )
+        self.assertEqual(r_scat.returncode, 0, r_scat.stdout + r_scat.stderr)
+        assert_valid_svg(self, out_scat)
+        scat_txt = out_scat.read_text(encoding="utf-8")
+        self.assertIn('<clipPath id="plot-clip">', scat_txt)
+        self.assertIn('clip-path="url(#plot-clip)"', scat_txt)
+        self.assertIn("图例含 12 个", r_scat.stdout)
+        self.assertIn("标题", r_scat.stdout)
+
+        out_bar = self.tmp_dir / "bar_disambig.svg"
+        r_bar = run_cli("bar", str(rich_csv), "--x", "类别", "--y", "Y", "--out", str(out_bar))
+        self.assertEqual(r_bar.returncode, 0, r_bar.stdout + r_bar.stderr)
+        assert_valid_svg(self, out_bar)
+        self.assertIn("重名", r_bar.stdout)
+        bar_txt = out_bar.read_text(encoding="utf-8")
+        self.assertIn("后缀A", bar_txt)
+        self.assertIn("后缀B", bar_txt)
+
+        # 3) P1: heatmap 20 列布局拥挤告警且保持合法不冲出画布
+        hm_headers = [f"V{i}" for i in range(1, 21)]
+        hm_rows = [",".join(hm_headers)]
+        for r_i in range(1, 16):
+            hm_rows.append(",".join(str((r_i * c_i) % 7 + 1) for c_i in range(1, 21)))
+        hm_csv = self.tmp_dir / "hm20.csv"
+        hm_csv.write_text("\n".join(hm_rows), encoding="utf-8")
+        out_hm = self.tmp_dir / "hm20.svg"
+        r_hm = run_cli("heatmap", str(hm_csv), "--out", str(out_hm))
+        self.assertEqual(r_hm.returncode, 0, r_hm.stdout + r_hm.stderr)
+        assert_valid_svg(self, out_hm)
+        self.assertIn("布局提醒", r_hm.stdout)
+
+        # 4) P2: 大样本散点（6000 点）触发体积预警，且 --max-points 确定性抽样控制体积但全量算 n
+        big_csv = self.tmp_dir / "big_scatter.csv"
+        big_lines = ["X,Y"] + [f"{i},{i * 0.5 + (i % 5)}" for i in range(1, 6001)]
+        big_csv.write_text("\n".join(big_lines), encoding="utf-8")
+        out_big_warn = self.tmp_dir / "big_warn.svg"
+        r_bw = run_cli("scatter", str(big_csv), "--x", "X", "--y", "Y", "--out", str(out_big_warn))
+        self.assertEqual(r_bw.returncode, 0, r_bw.stdout + r_bw.stderr)
+        self.assertIn("大体积 SVG 预警", r_bw.stdout)
+
+        out_big_samp = self.tmp_dir / "big_samp.svg"
+        r_bs = run_cli("scatter", str(big_csv), "--x", "X", "--y", "Y", "--max-points", "300", "--out", str(out_big_samp))
+        self.assertEqual(r_bs.returncode, 0, r_bs.stdout + r_bs.stderr)
+        assert_valid_svg(self, out_big_samp)
+        self.assertIn("n = 6000", out_big_samp.read_text(encoding="utf-8"))
+        self.assertLess(out_big_samp.stat().st_size, 80_000)
+
 
 if __name__ == "__main__":
     unittest.main()

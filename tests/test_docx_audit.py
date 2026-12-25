@@ -618,6 +618,215 @@ class TestDocxAudit(unittest.TestCase):
         self.assertEqual(r_scan_txt.returncode, 0)
         self.assertIn("汉字", r_scan_txt.stdout)
 
+    # --- Issue #7 (已打回A + P0-1/P0-2 + P1 + P2): 全量回归测试 ---
+    def test_issue7_word_count_multiple_handoff_gbk_nan_and_empty_quota(self) -> None:
+        # 1) 已打回A: 含多处衔接摘要注释/小节的全稿绝不能被贪婪正则清空为 0
+        draft = self.tmp_dir / "full_draft.md"
+        draft.write_text(
+            "# 第一章 引言\n\n"
+            + "本文研究冷链物流配送效率与履约优化机制。" * 20
+            + "\n\n<!-- 衔接摘要：本章提出核心研究问题与背景。 -->\n\n"
+            + "### 本章衔接摘要\n此处是内部衔接提示文字，不计入正式字数。\n\n"
+            + "# 第二章 实证分析\n\n"
+            + "实验样本验证了调度算法显著缩短配送耗时。" * 20
+            + "\n\n<!-- 衔接摘要：下章展开对策讨论。 -->\n",
+            encoding="utf-8",
+        )
+        r_ok = run_cli("word-count", str(draft), "--target-words", "700", "--json")
+        self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+        wd = json.loads(r_ok.stdout)
+        self.assertGreater(wd["effective_words"], 600)
+
+        # 2) GBK 编码 Markdown 统计不为 0
+        gbk_md = self.tmp_dir / "gbk_draft.md"
+        gbk_md.write_bytes(("# 第一章 绪论\n\n" + "中文编码兼容性测试正文段落。" * 30).encode("gb18030"))
+        r_gbk = run_cli("word-count", str(gbk_md), "--target-words", "380", "--json")
+        self.assertEqual(r_gbk.returncode, 0, r_gbk.stdout + r_gbk.stderr)
+        self.assertGreater(json.loads(r_gbk.stdout)["cjk_chars"], 300)
+
+        # 3) --tolerance nan 必须报错退出（不能放行门禁失效）
+        r_nan = run_cli("word-count", str(draft), "--target-words", "10000", "--tolerance", "nan")
+        self.assertNotEqual(r_nan.returncode, 0)
+
+        # 4) state.json 空配额不得假报达标
+        empty_state = self.tmp_dir / "empty_quota_state.json"
+        empty_state.write_text(
+            json.dumps({"title": "空配额", "target_words": 0, "chapters": [{"id": "ch01", "file": "full_draft.md", "target_words": 0}]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        r_empty = run_cli("word-count", str(empty_state), "--json")
+        self.assertEqual(r_empty.returncode, 2)
+        self.assertFalse(json.loads(r_empty.stdout)["passed"])
+
+    def test_issue7_out_overwrite_protection_and_no_clobber(self) -> None:
+        orig, rev = self._create_pair()
+        orig_bytes = orig.read_bytes()
+        # inspect / scan / verify / word-count 的 --out 指向源文件必须被拒，原文件零字节损坏
+        for cmd in (
+            ("inspect", str(orig), "--out", str(orig)),
+            ("scan", str(orig), "--out", str(orig)),
+            ("verify", str(orig), str(rev), "--out", str(orig)),
+            ("verify", str(orig), str(rev), "--out", str(rev)),
+            ("word-count", str(orig), "--out", str(orig)),
+        ):
+            r = run_cli(*cmd)
+            self.assertNotEqual(r.returncode, 0, f"未拦截覆写输入文件: {cmd}")
+            self.assertEqual(orig.read_bytes(), orig_bytes)
+
+        # --no-clobber 拒绝覆写已有非输入输出文件
+        out_existing = self.tmp_dir / "existing.json"
+        out_existing.write_text("keep-me", encoding="utf-8")
+        r_nc = run_cli("inspect", str(orig), "--out", str(out_existing), "--no-clobber")
+        self.assertNotEqual(r_nc.returncode, 0)
+        self.assertEqual(out_existing.read_text(encoding="utf-8"), "keep-me")
+
+    def test_issue7_embed_svg_safety_marker_guards_and_sanitization(self) -> None:
+        svg_dirty = self.tmp_dir / "dirty.svg"
+        svg_dirty.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300" onload="alert(1)">'
+            '<script>alert("xss")</script>'
+            '<image href="https://evil.example/tracker.png" width="10" height="10"/>'
+            '<image xlink:href="http://evil.example/a.png" width="10" height="10"/>'
+            '<rect width="400" height="300" fill="#fff" onclick="evil()"/>'
+            "</svg>",
+            encoding="utf-8",
+        )
+        # 1) P0-2: marker 夹在句中必须报错拒绝，绝不静默删正文
+        inline_doc = self.tmp_dir / "inline_marker.docx"
+        build_sample_docx(inline_doc, "<w:p><w:r><w:t>本节展示结果，【插图：图1】后续还有重要正文分析。</w:t></w:r></w:p><w:sectPr/>")
+        r_inline = run_cli(
+            "embed-svg", str(inline_doc), str(svg_dirty),
+            "--replace-marker", "【插图：图1】", "--out", str(self.tmp_dir / "out1.docx"),
+        )
+        self.assertNotEqual(r_inline.returncode, 0, "句中 marker 未被拒绝")
+
+        # 2) P1: 重复 marker 必须报错提示，绝不静默只替第一个
+        dup_doc = self.tmp_dir / "dup_marker.docx"
+        build_sample_docx(
+            dup_doc,
+            "<w:p><w:r><w:t>【插图：图1】</w:t></w:r></w:p><w:p><w:r><w:t>【插图：图1】</w:t></w:r></w:p><w:sectPr/>",
+        )
+        r_dup = run_cli(
+            "embed-svg", str(dup_doc), str(svg_dirty),
+            "--replace-marker", "【插图：图1】", "--out", str(self.tmp_dir / "out2.docx"),
+        )
+        self.assertNotEqual(r_dup.returncode, 0, "重复 marker 未被拒绝")
+
+        # 3) P2: 双位置参数互斥 + --width-cm nan 报错
+        clean_doc = self.tmp_dir / "clean_marker.docx"
+        build_sample_docx(clean_doc, "<w:p><w:r><w:t>【插图：图1】</w:t></w:r></w:p><w:sectPr/>")
+        r_both = run_cli(
+            "embed-svg", str(clean_doc), str(svg_dirty),
+            "--replace-marker", "【插图：图1】", "--after-paragraph", "P0",
+            "--out", str(self.tmp_dir / "out3.docx"),
+        )
+        self.assertNotEqual(r_both.returncode, 0)
+        r_nan_w = run_cli(
+            "embed-svg", str(clean_doc), str(svg_dirty),
+            "--replace-marker", "【插图：图1】", "--width-cm", "nan",
+            "--out", str(self.tmp_dir / "out4.docx"),
+        )
+        self.assertNotEqual(r_nan_w.returncode, 0)
+
+        # 4) P1 安全: 清洗 SVG 内 script / 外部 image / on* 事件，并拒绝 DOCTYPE/ENTITY
+        out_san = self.tmp_dir / "sanitized.docx"
+        r_san = run_cli(
+            "embed-svg", str(clean_doc), str(svg_dirty),
+            "--replace-marker", "【插图：图1】", "--out", str(out_san), "--json",
+        )
+        self.assertEqual(r_san.returncode, 0, r_san.stdout + r_san.stderr)
+        san_d = json.loads(r_san.stdout)
+        self.assertGreaterEqual(len(san_d["sanitized_warnings"]), 3)
+        with zipfile.ZipFile(out_san, "r") as zf:
+            svg_member = san_d["svg_member"]
+            embedded_svg = zf.read(svg_member).decode("utf-8")
+            self.assertNotIn("<script", embedded_svg.lower())
+            self.assertNotIn("evil.example", embedded_svg.lower())
+            self.assertNotIn("onload", embedded_svg.lower())
+            self.assertNotIn("onclick", embedded_svg.lower())
+
+        xxe_svg = self.tmp_dir / "xxe.svg"
+        xxe_svg.write_text('<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+        r_xxe = run_cli("embed-svg", str(clean_doc), str(xxe_svg), "--replace-marker", "【插图：图1】", "--out", str(self.tmp_dir / "out_xxe.docx"))
+        self.assertNotEqual(r_xxe.returncode, 0)
+
+    def test_issue7_placeholders_footnotes_headers_captions_numbered_refs_and_zip_bomb(self) -> None:
+        # 1) 残留【插图】、脚注/页眉【待填】与编造数字、表1叙述句不误判题注、编号式参考文献「5 参考文献」、千分位 1,000 == 1000
+        orig_doc = self.tmp_dir / "rich_orig.docx"
+        rev_doc = self.tmp_dir / "rich_rev.docx"
+        body_orig = (
+            "<w:p><w:r><w:t>表1展示了各维度均值，具体见下表。样本共计 1,000 份。</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>表 1 各维度描述性统计</w:t></w:r></w:p>"
+            "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>5 参考文献</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>[1] 王五. 原文献条目[J]. 管理世界, 2024.</w:t></w:r></w:p>"
+            "<w:sectPr/>"
+        )
+        # rev_doc: 1,000 改写为 1000（等价守恒应通过），且表1叙述句不致重复表题
+        body_rev_ok = body_orig.replace("1,000", "1000")
+        build_sample_docx(orig_doc, body_orig)
+        build_sample_docx(rev_doc, body_rev_ok)
+        r_equiv = run_cli("verify", str(orig_doc), str(rev_doc), "--json")
+        self.assertEqual(r_equiv.returncode, 0, r_equiv.stdout + r_equiv.stderr)
+        eq_d = json.loads(r_equiv.stdout)
+        self.assertTrue(eq_d["passed"])
+        self.assertEqual(eq_d["figure_table_audit"]["table_captions"], ["1"])
+
+        # 编号式「5 参考文献」下的条目默认锁定，篡改即 FAIL
+        rev_tamper_ref = self.tmp_dir / "tamper_num_ref.docx"
+        build_sample_docx(rev_tamper_ref, body_orig.replace("王五", "赵六"))
+        r_ref_lock = run_cli("verify", str(orig_doc), str(rev_tamper_ref), "--json")
+        self.assertEqual(r_ref_lock.returncode, 2)
+        self.assertFalse(json.loads(r_ref_lock.stdout)["checks"]["structure_zero_loss"])
+
+        # 残留【插图】占位符在 scan --strict 与 verify 均必须阻断
+        fig_marker_doc = self.tmp_dir / "leftover_fig.docx"
+        build_sample_docx(fig_marker_doc, "<w:p><w:r><w:t>【插图：图1】</w:t></w:r></w:p><w:sectPr/>")
+        r_strict = run_cli("scan", str(fig_marker_doc), "--strict", "--json")
+        self.assertEqual(r_strict.returncode, 2)
+        self.assertGreaterEqual(json.loads(r_strict.stdout)["scan_meta"]["hard_violations"].get("E4_placeholder_residue", 0), 1)
+        r_ver_fig = run_cli("verify", str(fig_marker_doc), str(fig_marker_doc), "--json")
+        self.assertEqual(r_ver_fig.returncode, 2)
+
+        # 脚注/页眉中藏【待填】或编造数字必须被 verify 抓获
+        fn_orig = self.tmp_dir / "fn_orig.docx"
+        fn_rev = self.tmp_dir / "fn_rev.docx"
+        with zipfile.ZipFile(fn_orig, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", f"{W_HEADER}<w:document {DOC_NS}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p><w:sectPr/></w:body></w:document>")
+            zf.writestr("word/header1.xml", f"{W_HEADER}<w:hdr {DOC_NS}><w:p><w:r><w:t>毕业论文</w:t></w:r></w:p></w:hdr>")
+            zf.writestr("word/footnotes.xml", f'{W_HEADER}<w:footnotes {DOC_NS}><w:footnote w:id="1"><w:p><w:r><w:t>样本均值 3.5</w:t></w:r></w:p></w:footnote></w:footnotes>')
+        with zipfile.ZipFile(fn_rev, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", f"{W_HEADER}<w:document {DOC_NS}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p><w:sectPr/></w:body></w:document>")
+            zf.writestr("word/header1.xml", f"{W_HEADER}<w:hdr {DOC_NS}><w:p><w:r><w:t>毕业论文【待填：学院】</w:t></w:r></w:p></w:hdr>")
+            zf.writestr("word/footnotes.xml", f'{W_HEADER}<w:footnotes {DOC_NS}><w:footnote w:id="1"><w:p><w:r><w:t>样本均值 9.9</w:t></w:r></w:p></w:footnote></w:footnotes>')
+        r_fn = run_cli("verify", str(fn_orig), str(fn_rev), "--json")
+        self.assertEqual(r_fn.returncode, 2)
+        fn_d = json.loads(r_fn.stdout)
+        self.assertFalse(fn_d["checks"]["hygiene_clean"])
+        self.assertFalse(fn_d["checks"]["number_conservation"])
+
+        # --paragraphs 999 越界必须报错而非假干净
+        r_oob = run_cli("scan", str(orig_doc), "--paragraphs", "999")
+        self.assertNotEqual(r_oob.returncode, 0)
+
+        # scan 默认扫表格（表格里的硬红线可见）
+        tbl_bad = self.tmp_dir / "tbl_bad.docx"
+        build_sample_docx(tbl_bad, "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格【待填：指标】</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/>")
+        r_tbl_scan = run_cli("scan", str(tbl_bad), "--json")
+        self.assertEqual(r_tbl_scan.returncode, 0)
+        ts_d = json.loads(r_tbl_scan.stdout)
+        self.assertGreaterEqual(len(ts_d["table_hits"]), 1)
+        self.assertGreaterEqual(ts_d["scan_meta"]["hard_violations"].get("E4_placeholder_residue", 0), 1)
+
+        # P1 安全: 伪造高压缩比 Zip Bomb 必须被拒绝
+        bomb = self.tmp_dir / "bomb.docx"
+        with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", "<w:document/>")
+            zf.writestr("word/blob.xml", b"A" * (60 * 1024 * 1024))
+        r_bomb = run_cli("inspect", str(bomb))
+        self.assertNotEqual(r_bomb.returncode, 0)
+        self.assertIn("安全拦截", r_bomb.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

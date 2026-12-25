@@ -26,16 +26,18 @@ jobs:
             python-version: "3.11"
           - os: ubuntu-latest
             python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
           - os: windows-latest
             python-version: "3.12"
           - os: macos-latest
             python-version: "3.12"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -45,18 +47,42 @@ jobs:
       - name: Run all zero-dependency regression tests
         run: python -B -m unittest discover -s tests -v
 
-      - name: Verify Bash installer dry-run (Unix)
+      - name: Verify Bash installer dry-run and isolated apply/backup (Unix)
         if: runner.os != 'Windows'
-        run: bash ./scripts/install.sh --target=all
+        run: |
+          bash ./scripts/install.sh --target all
+          TMP_HOME="$(mktemp -d)"
+          HOME="$TMP_HOME" bash ./scripts/install.sh --target claude --apply
+          test -f "$TMP_HOME/.claude/skills/paper-os/SKILL.md"
+          test ! -d "$TMP_HOME/.claude/skills/paper-os/scripts/__pycache__"
+          HOME="$TMP_HOME" bash ./scripts/install.sh --target claude --apply
+          ls -d "$TMP_HOME/.paper-os-backups/claude/paper-os_"* >/dev/null
+          rm -rf "$TMP_HOME"
 
-      - name: Verify PowerShell installer dry-run (Windows)
+      - name: Verify PowerShell installer dry-run and isolated apply/backup (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/install.ps1 -Target all
+        run: |
+          ./scripts/install.ps1 -Target all
+          $tmpHome = Join-Path ([System.IO.Path]::GetTempPath()) ("paper_os_ci_" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $tmpHome -Force | Out-Null
+          $origProfile = $env:USERPROFILE
+          try {
+            $env:USERPROFILE = $tmpHome
+            ./scripts/install.ps1 -Target claude -Apply
+            if (-not (Test-Path (Join-Path $tmpHome ".claude\skills\paper-os\SKILL.md"))) { throw "Install failed" }
+            if (Test-Path (Join-Path $tmpHome ".claude\skills\paper-os\scripts\__pycache__")) { throw "__pycache__ leaked" }
+            ./scripts/install.ps1 -Target claude -Apply
+            $baks = Get-ChildItem (Join-Path $tmpHome ".paper-os-backups\claude") -Directory -Filter "paper-os_*"
+            if ($baks.Count -lt 1) { throw "Backup not created" }
+          } finally {
+            $env:USERPROFILE = $origProfile
+            Remove-Item -LiteralPath $tmpHome -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Set up Node.js 22
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 

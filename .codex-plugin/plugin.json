@@ -28,7 +28,7 @@
     "websiteUrl": "https://github.com/changhe577-svg/paper-os",
     "defaultPrompt": [
       "使用 paper-os 从 0 开始帮我规划毕业论文选题、核验真实文献并列出反防御性论证大纲。",
-      "先跑 profile_data.py 剖析这份实验 CSV 数据，再按中文核心/Nature 规范帮我选图并生成 300 DPI 无乱码科研图表。",
+      "先跑 profile_data.py 剖析这份实验 CSV 数据，再调用 render_chart.py 生成零依赖出版级矢量 SVG 科研图表（或按 Nature/中文核心规范生成 matplotlib 代码）。",
       "切入 Stage 5-6：对这份学校模板 .docx 论文做盲审、分层去 AI 味、OOXML 原地精修，并跑完结构/数字/引用双验收。"
     ]
   }

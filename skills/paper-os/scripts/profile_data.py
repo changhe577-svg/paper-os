@@ -29,6 +29,7 @@ import csv
 import datetime as dt
 import json
 import math
+import operator
 import re
 import statistics
 import zipfile
@@ -37,13 +38,28 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+# Zip 解压安全上限（防 .xlsx Zip Bomb）
+MAX_ZIP_ENTRIES = 2000
+MAX_ZIP_SINGLE_BYTES = 50 * 1024 * 1024
+MAX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024
+MAX_ZIP_COMPRESSION_RATIO = 100.0
+
 DATE_LIKE_RE = re.compile(
-    r"^\d{4}[-/年]\d{1,2}(?:[-/月]\d{1,2}日?)?(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?)?$"
+    r"^(\d{4})[-/年](\d{1,2})(?:[-/月](\d{1,2})日?)?(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$"
 )
 MISSING_TOKENS = {
     "", "na", "n/a", "n.a.", "#n/a", "nan", "null", "none", "nil",
     "-", "--", "—", "——", "缺失", "无数据", "missing", "(空)", "（空）",
+    "暂无", "未填", "未填写", "不适用", "未知", "无内容", "空",
 }
+CONTEXTUAL_MISSING_NONE_TOKEN = "无"
+
+# 严格数字、千分位、欧式小数与货币符号解析
+THOUSAND_SEP_RE = re.compile(r"^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
+EURO_DECIMAL_RE = re.compile(r"^[+-]?\d+,\d+$")
+EURO_THOUSAND_DEC_RE = re.compile(r"^[+-]?\d{1,3}(?:\.\d{3})+,\d+$")
+CURRENCY_PREFIX_RE = re.compile(r"^(¥|￥|\$|€|£|USD|CNY|RMB|HK\$|NT\$)\s*", re.IGNORECASE)
+CURRENCY_SUFFIX_RE = re.compile(r"\s*(万元|亿元|元|¥|￥|\$|€|£|USD|CNY|RMB)$", re.IGNORECASE)
 
 # 问卷星 / 腾讯问卷常见元数据列名识别（精确避开实验因变量“耗时”）
 META_SUBMIT_TIME_RE = re.compile(
@@ -63,7 +79,10 @@ META_SOURCE_RE = re.compile(
 )
 META_IP_PRIVACY_RE = re.compile(
     r"^(?:来自\s*ip|ip(?:地址)?|提交\s*ip|填写\s*ip|client_?ip|remote_?addr|"
-    r"手机号?|联系电话|电话号码|邮箱|email|身份证号?|真实姓名)$",
+    r"手机号?|联系电话|电话号码?|电话|手机|联系方式|phone|mobile|tel|telephone|"
+    r"电子?邮箱|email|e-?mail|微信号?|wechat|wx(?:id)?|qq号?|"
+    r"身份证号?|id_?card|真实姓名|受访者姓名|姓名|full_?name|user_?name|name|"
+    r"家庭住址|收货地址|详细地址|地址|address)$",
     re.IGNORECASE,
 )
 ID_COL_NAME_RE = re.compile(
@@ -75,6 +94,9 @@ NON_LIKERT_NAME_RE = re.compile(
     re.IGNORECASE,
 )
 IPV4_VALUE_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}(?:\s*[（(].*[)）])?$")
+EMAIL_VALUE_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+CN_PHONE_VALUE_RE = re.compile(r"^(?:\+?86[- ]?)?1[3-9]\d{9}$")
+CN_IDCARD_VALUE_RE = re.compile(r"^\d{17}[\dXx]$")
 CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]")
 LIKERT_PREFIX_RE = re.compile(r"^(?:[A-Ga-g]|\d{1,2})\s*[.、:：\-—)\s]\s*")
 
@@ -132,8 +154,67 @@ TEXT_LIKERT_SCALES: list[dict[str, int]] = [
     },
 ]
 
-# Excel 内置日期/时间格式编号
-EXCEL_DATE_NUMFMT_IDS = set(range(14, 23)) | {27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47}
+# Excel 内置日期/时间格式编号（含中文 Excel 55-58）
+EXCEL_DATE_NUMFMT_IDS = set(range(14, 23)) | {27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 55, 56, 57, 58}
+
+
+def _validate_zip_safety(zf: zipfile.ZipFile, label: str) -> None:
+    infos = zf.infolist()
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise ValueError(f"安全拦截：{label} 条目数异常过多 ({len(infos)} > {MAX_ZIP_ENTRIES})，疑似 Zip Bomb")
+    total_size = 0
+    for info in infos:
+        if info.file_size > MAX_ZIP_SINGLE_BYTES:
+            raise ValueError(
+                f"安全拦截：{label} 中 {info.filename} 解压体积超限 "
+                f"({info.file_size / (1024 * 1024):.1f} MB > {MAX_ZIP_SINGLE_BYTES // (1024 * 1024)} MB)"
+            )
+        total_size += info.file_size
+        if total_size > MAX_ZIP_TOTAL_BYTES:
+            raise ValueError(f"安全拦截：{label} 总解压体积超限，疑似 Zip Bomb")
+        if info.file_size > 5 * 1024 * 1024:
+            ratio = info.file_size / max(info.compress_size, 1)
+            if ratio > MAX_ZIP_COMPRESSION_RATIO:
+                raise ValueError(
+                    f"安全拦截：{label} 中 {info.filename} 压缩比异常 ({ratio:.0f}:1)，疑似 Zip Bomb"
+                )
+
+
+def _safe_zip_read(zf: zipfile.ZipFile, member: str, max_bytes: int = MAX_ZIP_SINGLE_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(member, "r") as fp:
+        while True:
+            buf = fp.read(65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > max_bytes:
+                raise ValueError(f"安全拦截：解压 {member} 实际字节数超出上限，疑似 Zip Bomb")
+            chunks.append(buf)
+    return b"".join(chunks)
+
+
+def _assert_safe_output_path(
+    out_path: Path | None,
+    input_paths: list[Path | None],
+    *,
+    no_clobber: bool = False,
+    warn_overwrite: bool = True,
+) -> None:
+    if out_path is None:
+        return
+    out_res = out_path.resolve()
+    for inp in input_paths:
+        if inp is not None and inp.resolve() == out_res:
+            raise ValueError(
+                f"安全拦截：禁止通过 --out / --export-dims 直接覆写输入文件（{out_path}），请指定新的输出路径。"
+            )
+    if out_path.exists():
+        if no_clobber:
+            raise ValueError(f"目标输出文件已存在且已启用 --no-clobber，拒绝覆写: {out_path}")
+        if warn_overwrite:
+            print(f"[提示] 将覆写已存在的输出文件: {out_path}", file=sys.stderr)
 
 
 def _col_ref_to_index(cell_ref: str) -> int | None:
@@ -146,8 +227,8 @@ def _col_ref_to_index(cell_ref: str) -> int | None:
     return idx - 1
 
 
-def _excel_serial_to_str(serial: float) -> str:
-    base = dt.datetime(1899, 12, 30)
+def _excel_serial_to_str(serial: float, *, use_1904: bool = False) -> str:
+    base = dt.datetime(1904, 1, 1) if use_1904 else dt.datetime(1899, 12, 30)
     try:
         val = base + dt.timedelta(days=serial)
     except (OverflowError, ValueError):
@@ -161,7 +242,7 @@ def _extract_xlsx_date_style_indices(zf: zipfile.ZipFile) -> set[int]:
     if "xl/styles.xml" not in zf.namelist():
         return set()
     try:
-        root = ET.fromstring(zf.read("xl/styles.xml"))
+        root = ET.fromstring(_safe_zip_read(zf, "xl/styles.xml"))
     except ET.ParseError:
         return set()
     custom_date_ids: set[int] = set()
@@ -171,8 +252,13 @@ def _extract_xlsx_date_style_indices(zf: zipfile.ZipFile) -> set[int]:
                 fid = int(el.attrib.get("numFmtId", "-1"))
             except ValueError:
                 continue
-            code = el.attrib.get("formatCode", "").lower()
-            if any(tok in code for tok in ("yy", "mm", "dd", "hh:mm")) and not any(c in code for c in ("$", "¥", "€")):
+            code_raw = el.attrib.get("formatCode", "")
+            # 去掉方括号语言/颜色标记与引号内字面量再判定日期码
+            code = re.sub(r"\[[^\]]*\]", "", code_raw)
+            code = re.sub(r'"[^"]*"', "", code).lower()
+            if any(c in code for c in ("$", "¥", "￥", "€", "£", "%")):
+                continue
+            if re.search(r"(?:yy|dd|hh:mm|年.*月|月.*日|\bm{1,4}[-/年.]d{1,2}\b|\bd{1,2}[-/.]m{1,4}\b)", code):
                 custom_date_ids.add(fid)
 
     date_xf_indices: set[int] = set()
@@ -190,13 +276,15 @@ def _extract_xlsx_date_style_indices(zf: zipfile.ZipFile) -> set[int]:
     return date_xf_indices
 
 
-def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str]], str, str]:
+def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str]], str, str, list[str]]:
     try:
         zf = zipfile.ZipFile(path, "r")
     except zipfile.BadZipFile as exc:
         raise ValueError(f"检测到损坏的 .xlsx / 压缩包文件，无法解析，请在 Excel 中另存为 UTF-8 CSV 后重试: {path.name}") from exc
 
+    xlsx_warnings: list[str] = []
     with zf:
+        _validate_zip_safety(zf, path.name)
         names = set(zf.namelist())
         if "xl/workbook.xml" not in names:
             raise ValueError(f"文件不是有效的 .xlsx 工作簿（缺少 xl/workbook.xml），请传入 CSV/TSV/XLSX 数据表: {path.name}")
@@ -205,7 +293,7 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names:
             try:
-                ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                ss_root = ET.fromstring(_safe_zip_read(zf, "xl/sharedStrings.xml"))
             except ET.ParseError as exc:
                 raise ValueError(f".xlsx 共享字符串表损坏: {path.name}") from exc
             for si in ss_root:
@@ -214,13 +302,20 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
                 parts = [t.text or "" for t in si.iter() if t.tag.rsplit("}", 1)[-1] == "t"]
                 shared_strings.append("".join(parts))
 
-        # 2. 解析全部工作表列表并按 --sheet 定位（默认首个工作表）
-        sheet_entries: list[tuple[str, str]] = []
+        # 2. 解析工作簿日期系统（1900 vs 1904）与工作表列表（含可见状态）
+        sheet_entries: list[tuple[str, str, str]] = []  # (name, target, state)
+        use_1904 = False
         try:
-            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            wb_root = ET.fromstring(_safe_zip_read(zf, "xl/workbook.xml"))
+            for el in wb_root.iter():
+                if el.tag.rsplit("}", 1)[-1] == "workbookPr":
+                    d1904 = (el.attrib.get("date1904") or "").strip().lower()
+                    if d1904 in {"1", "true"}:
+                        use_1904 = True
+                    break
             rels_map: dict[str, str] = {}
             if "xl/_rels/workbook.xml.rels" in names:
-                rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+                rels_root = ET.fromstring(_safe_zip_read(zf, "xl/_rels/workbook.xml.rels"))
                 for rel in rels_root:
                     rid = rel.attrib.get("Id", "")
                     tgt = rel.attrib.get("Target", "")
@@ -229,15 +324,15 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
             for el in wb_root.iter():
                 if el.tag.rsplit("}", 1)[-1] == "sheet":
                     sname = el.attrib.get("name", "")
+                    sstate = (el.attrib.get("state") or "visible").strip().lower()
                     rid = ""
                     for k, v in el.attrib.items():
                         if k.endswith("}id") or k == "r:id":
                             rid = v
                             break
                     target = rels_map.get(rid, "")
-                    if target:
-                        full_target = target if target.startswith("xl/") else f"xl/{target}"
-                        sheet_entries.append((sname or Path(full_target).stem, full_target))
+                    full_target = (target if target.startswith("xl/") else f"xl/{target}") if target else ""
+                    sheet_entries.append((sname or Path(full_target or "sheet").stem, full_target, sstate))
         except ET.ParseError as exc:
             raise ValueError(f".xlsx 工作簿元数据损坏: {path.name}") from exc
 
@@ -245,33 +340,63 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
         sheet_path = ""
         if sheet_entries:
             if sheet is None:
-                sheet_name, sheet_path = sheet_entries[0]
+                visible_entries = [e for e in sheet_entries if e[2] not in {"hidden", "veryhidden"}]
+                if visible_entries:
+                    sheet_name, sheet_path, _ = visible_entries[0]
+                    if sheet_entries[0][2] in {"hidden", "veryhidden"}:
+                        xlsx_warnings.append(
+                            f"检测到首个工作表 `{sheet_entries[0][0]}` 为隐藏表，已自动跳过并默认剖析首个可见工作表 `{sheet_name}`（如需剖析隐藏表请显式传 --sheet）"
+                        )
+                else:
+                    sheet_name, sheet_path, _ = sheet_entries[0]
+                    xlsx_warnings.append(f"所有工作表均处于隐藏状态，已剖析首个工作表 `{sheet_name}`")
             else:
-                matched = next(((n, p) for n, p in sheet_entries if n == sheet), None)
+                matched = next(((n, p, st) for n, p, st in sheet_entries if n == sheet), None)
                 if matched is None and sheet.isdigit():
                     idx_1 = int(sheet)
                     if 1 <= idx_1 <= len(sheet_entries):
                         matched = sheet_entries[idx_1 - 1]
                 if matched is None:
-                    avail = [f"{i}:{n}" for i, (n, _) in enumerate(sheet_entries, 1)]
+                    avail = [f"{i}:{n}" + (f"({st})" if st != "visible" else "") for i, (n, _, st) in enumerate(sheet_entries, 1)]
                     raise ValueError(f".xlsx 工作表 {sheet!r} 不存在；可用工作表: {avail}")
-                sheet_name, sheet_path = matched
+                sheet_name, sheet_path, _ = matched
 
-        if not sheet_path or sheet_path not in names:
+            # P0-4: 若目标工作表 XML 缺失，严禁 fallback 拿其他工作表冒充
+            if not sheet_path or sheet_path not in names:
+                raise ValueError(
+                    f".xlsx 工作表 `{sheet_name}` 对应的 XML（{sheet_path or '未映射'}）在压缩包中缺失，"
+                    "拒绝静默回退到其他工作表冒充；请修复工作簿或重新导出 CSV。"
+                )
+        else:
             candidates = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
             if not candidates:
                 raise ValueError(f".xlsx 未包含任何可读工作表: {path.name}")
             sheet_path = candidates[0]
-            sheet_name = sheet_name or Path(sheet_path).stem
+            sheet_name = Path(sheet_path).stem
 
         date_styles = _extract_xlsx_date_style_indices(zf)
         try:
-            ws_root = ET.fromstring(zf.read(sheet_path))
+            ws_root = ET.fromstring(_safe_zip_read(zf, sheet_path))
         except ET.ParseError as exc:
             raise ValueError(f".xlsx 工作表 XML 损坏: {path.name}") from exc
 
+        # 检测合并单元格（P1）
+        merged_refs: list[str] = []
+        for el in ws_root.iter():
+            if el.tag.rsplit("}", 1)[-1] == "mergeCell":
+                mref = el.attrib.get("ref", "")
+                if mref:
+                    merged_refs.append(mref)
+        if merged_refs:
+            sample_m = ", ".join(merged_refs[:5])
+            xlsx_warnings.append(
+                f"检测到工作表 `{sheet_name}` 包含 {len(merged_refs)} 处合并单元格（如 {sample_m}），"
+                "合并区域仅左上角保存原值其余为空，可能导致分组计数偏少，建议先取消合并并向下填充后再剖析"
+            )
+
         raw_rows: list[list[str]] = []
         max_cols = 0
+        formula_no_cache_count = 0
         for el in ws_root.iter():
             if el.tag.rsplit("}", 1)[-1] != "row":
                 continue
@@ -288,9 +413,10 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
 
                 ctype = cell.attrib.get("t", "")
                 style_id = cell.attrib.get("s", "")
+                f_el = next((c for c in cell if c.tag.rsplit("}", 1)[-1] == "f"), None)
+                v_el = next((c for c in cell if c.tag.rsplit("}", 1)[-1] == "v"), None)
                 val_text = ""
                 if ctype == "s":
-                    v_el = next((c for c in cell if c.tag.rsplit("}", 1)[-1] == "v"), None)
                     if v_el is not None and v_el.text and v_el.text.strip().isdigit():
                         s_i = int(v_el.text.strip())
                         if 0 <= s_i < len(shared_strings):
@@ -298,17 +424,18 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
                 elif ctype == "inlineStr":
                     val_text = "".join(t.text or "" for t in cell.iter() if t.tag.rsplit("}", 1)[-1] == "t")
                 elif ctype == "b":
-                    v_el = next((c for c in cell if c.tag.rsplit("}", 1)[-1] == "v"), None)
                     val_text = "TRUE" if (v_el is not None and v_el.text == "1") else "FALSE"
                 else:
-                    v_el = next((c for c in cell if c.tag.rsplit("}", 1)[-1] == "v"), None)
-                    if v_el is not None and v_el.text is not None:
+                    if v_el is not None and v_el.text is not None and v_el.text.strip() != "":
                         val_text = v_el.text.strip()
-                        if not ctype and style_id.isdigit() and int(style_id) in date_styles:
+                        # P0-3: ctype 为 "" 或 "n" 均需按样式转为日期，并尊重 1904 日期系统
+                        if ctype in ("", "n") and style_id.isdigit() and int(style_id) in date_styles:
                             try:
-                                val_text = _excel_serial_to_str(float(val_text))
+                                val_text = _excel_serial_to_str(float(val_text), use_1904=use_1904)
                             except ValueError:
                                 pass
+                    elif f_el is not None:
+                        formula_no_cache_count += 1
                 row_map[c_idx] = val_text.strip()
                 if c_idx + 1 > max_cols:
                     max_cols = c_idx + 1
@@ -317,8 +444,14 @@ def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str
                 if any(v != "" for v in row_vals):
                     raw_rows.append(row_vals)
 
+        if formula_no_cache_count > 0:
+            xlsx_warnings.append(
+                f"检测到工作表 `{sheet_name}` 存在 {formula_no_cache_count} 个未缓存计算结果的公式单元格（<f> 无 <v>），"
+                "已按空值处理；请在 Excel/WPS 中打开并重新保存一次以写入公式缓存值"
+            )
+
         padded = [r + [""] * (max_cols - len(r)) for r in raw_rows]
-        return padded, "xlsx", sheet_name
+        return padded, "xlsx", sheet_name, xlsx_warnings
 
 
 def _decode_text_bytes(raw: bytes, path: Path) -> tuple[str, str]:
@@ -410,8 +543,10 @@ def _read_table(path: Path, sheet: str | None = None) -> tuple[list[str], list[d
 
     parse_warnings: list[str] = []
     sheet_name = ""
+    detected_delim = ","
     if raw.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")) or suffix == ".xlsx":
-        grid, used_enc, sheet_name = _read_xlsx_rows(path, sheet=sheet)
+        grid, used_enc, sheet_name, xlsx_warns = _read_xlsx_rows(path, sheet=sheet)
+        parse_warnings.extend(xlsx_warns)
     else:
         if sheet is not None:
             parse_warnings.append(f"提示：输入为纯文本表格，已忽略 --sheet={sheet!r} 参数")
@@ -419,10 +554,10 @@ def _read_table(path: Path, sheet: str | None = None) -> tuple[list[str], list[d
         lines = [ln for ln in text.splitlines() if ln.strip()]
         if not lines:
             raise ValueError(f"数据文件为空，无表头与有效数据: {path.name}")
-        delimiter = _detect_delimiter(lines, suffix)
+        detected_delim = _detect_delimiter(lines, suffix)
         grid = [
             [cell.strip() for cell in row]
-            for row in csv.reader(lines, delimiter=delimiter)
+            for row in csv.reader(lines, delimiter=detected_delim)
             if any(cell.strip() for cell in row)
         ]
 
@@ -474,24 +609,129 @@ def _read_table(path: Path, sheet: str | None = None) -> tuple[list[str], list[d
         )
 
     rows: list[dict[str, str]] = []
+    wide_rows_count = 0
+    max_wide_len = len(headers)
     for r in data_rows:
+        if len(r) > len(headers):
+            extra_non_empty = [c for c in r[len(headers):] if c.strip()]
+            if extra_non_empty:
+                wide_rows_count += 1
+                max_wide_len = max(max_wide_len, len(r))
         padded = r + [""] * (len(headers) - len(r))
         cleaned = {headers[i]: padded[i].strip() for i in range(len(headers))}
         if any(cleaned.values()):
             rows.append(cleaned)
 
+    if wide_rows_count > 0:
+        parse_warnings.append(
+            f"检测到 {wide_rows_count} 行数据列数超出表头列数（最多 {max_wide_len} 列 vs 表头 {len(headers)} 列），"
+            "超出部分未被纳入分析，请检查原文件是否存在未转义分隔符或漏写表头"
+        )
+
     if not rows:
         raise ValueError(f"数据文件仅包含表头或空行，无有效数据: {path.name}")
+
+    # 若为分号分隔文件且检测到欧式逗号小数（如 1,5），记录标记供 _try_float 正确解析而非放大 10 倍
+    if detected_delim == ";":
+        euro_hits = 0
+        for r in rows[:200]:
+            for v in r.values():
+                s_v = CURRENCY_SUFFIX_RE.sub("", CURRENCY_PREFIX_RE.sub("", v.strip())).rstrip("%").strip()
+                if (EURO_DECIMAL_RE.fullmatch(s_v) and not THOUSAND_SEP_RE.fullmatch(s_v)) or EURO_THOUSAND_DEC_RE.fullmatch(s_v):
+                    euro_hits += 1
+                    break
+        if euro_hits > 0:
+            parse_warnings.append(
+                "检测到分号分隔文件含欧式逗号小数（如 1,5），已按小数点正确解析（不再无条件删逗号放大 10 倍）"
+            )
     return headers, rows, used_enc, parse_warnings, sheet_name
 
 
-def _try_float(val: str) -> float | None:
-    s = val.replace(",", "").rstrip("%").strip()
+def _parse_numeric_detail(val: str, *, allow_euro_decimal: bool = False) -> tuple[float | None, str | None, bool]:
+    """解析数值字符串，返回 (float_val, currency_unit, is_percent)；严禁无条件删除逗号导致欧式小数放大 10 倍。"""
+    s = val.strip()
+    if not s:
+        return None, None, False
+    is_percent = False
+    if s.endswith("%"):
+        is_percent = True
+        s = s[:-1].strip()
+
+    unit: str | None = None
+    # 支持负号位于货币符号前（如 -¥120）或后（如 ¥-120）
+    sign = ""
+    if s.startswith(("+", "-")):
+        sign = s[0]
+        s = s[1:].strip()
+
+    m_pre = CURRENCY_PREFIX_RE.match(s)
+    if m_pre:
+        unit = m_pre.group(1).upper()
+        s = s[m_pre.end():].strip()
+    m_suf = CURRENCY_SUFFIX_RE.search(s)
+    if m_suf:
+        if unit is None:
+            unit = m_suf.group(1).upper()
+        s = s[:m_suf.start()].strip()
+
+    if not sign and s.startswith(("+", "-")):
+        sign = s[0]
+        s = s[1:].strip()
+    s_num = sign + s
+
+    if "," in s_num:
+        if THOUSAND_SEP_RE.fullmatch(s_num):
+            s_num = s_num.replace(",", "")
+        elif allow_euro_decimal and EURO_THOUSAND_DEC_RE.fullmatch(s_num):
+            s_num = s_num.replace(".", "").replace(",", ".")
+        elif allow_euro_decimal and EURO_DECIMAL_RE.fullmatch(s_num):
+            s_num = s_num.replace(",", ".")
+        else:
+            # 非千分位且非欧式小数上下文，绝不无条件删逗号把 1,5 变成 15
+            return None, unit, is_percent
+
     try:
-        x = float(s)
-        return x if math.isfinite(x) else None
+        x = float(s_num)
+        return (x, unit, is_percent) if math.isfinite(x) else (None, unit, is_percent)
     except ValueError:
-        return None
+        return None, unit, is_percent
+
+
+def _try_float(val: str, *, allow_euro_decimal: bool = False) -> float | None:
+    x, _, _ = _parse_numeric_detail(val, allow_euro_decimal=allow_euro_decimal)
+    return x
+
+
+def _is_valid_date_str(val: str) -> bool:
+    """真正校验日历日期合法性，避免 2025-13-45 或 2025-02-30 误判为 date_like。"""
+    m = DATE_LIKE_RE.match(val.strip())
+    if not m:
+        return False
+    year = int(m.group(1))
+    month = int(m.group(2))
+    day = int(m.group(3)) if m.group(3) is not None else 1
+    if not (1900 <= year <= 2150):
+        return False
+    try:
+        dt.date(year, month, day)
+    except ValueError:
+        return False
+    if m.group(4) is not None:
+        hh = int(m.group(4))
+        mm = int(m.group(5))
+        ss = int(m.group(6)) if m.group(6) is not None else 0
+        if not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+            return False
+    return True
+
+
+def _is_missing_for_col(val: str, *, treat_wu_as_missing: bool) -> bool:
+    low = val.strip().lower()
+    if low in MISSING_TOKENS:
+        return True
+    if treat_wu_as_missing and low == CONTEXTUAL_MISSING_NONE_TOKEN:
+        return True
+    return False
 
 
 def _parse_duration_seconds(val: str) -> float | None:
@@ -545,6 +785,28 @@ def _match_text_likert(non_missing: list[str]) -> tuple[dict[str, int], list[int
     return used_map, encoded
 
 
+def _safe_mean(vals: list[float]) -> float:
+    if not vals:
+        return float("nan")
+    max_abs = max(abs(x) for x in vals)
+    if max_abs == 0.0:
+        return 0.0
+    if max_abs > 1e150:
+        return max_abs * (math.fsum(x / max_abs for x in vals) / len(vals))
+    return statistics.fmean(vals)
+
+
+def _safe_median(sorted_vals: list[float]) -> float:
+    n = len(sorted_vals)
+    if n == 0:
+        return float("nan")
+    mid = n // 2
+    if n % 2 == 1:
+        return sorted_vals[mid]
+    a, b = sorted_vals[mid - 1], sorted_vals[mid]
+    return a + (b - a) / 2.0
+
+
 def _percentile(sorted_vals: list[float], p: float) -> float:
     if not sorted_vals:
         return float("nan")
@@ -553,15 +815,31 @@ def _percentile(sorted_vals: list[float], p: float) -> float:
     c = math.ceil(k)
     if f == c:
         return sorted_vals[int(k)]
-    return sorted_vals[f] * (c - k) + sorted_vals[c] * (k - f)
+    return sorted_vals[f] + (sorted_vals[c] - sorted_vals[f]) * (k - f)
+
+
+def _safe_stdev_and_variance(vals: list[float], mean: float) -> tuple[float, float]:
+    """采用中心化缩放计算样本方差与标准差，避免 1e308 等极大值平方引发 OverflowError。"""
+    n = len(vals)
+    if n < 2:
+        return 0.0, 0.0
+    max_dev = max(abs(x - mean) for x in vals)
+    if max_dev == 0.0:
+        return 0.0, 0.0
+    scaled_ss = math.fsum(((x - mean) / max_dev) ** 2 for x in vals)
+    sd = max_dev * math.sqrt(scaled_ss / (n - 1))
+    var = sd * sd if sd < 1e150 else float("inf")
+    return sd, var
 
 
 def _skewness(vals: list[float], mean: float, stdev: float) -> float:
+    """SPSS / Excel SKEW 标准无偏调整 Fisher-Pearson 样本偏度 G1（抗 1e308 溢出）。"""
     n = len(vals)
-    if n < 3 or stdev == 0:
+    if n < 3 or stdev == 0.0 or not math.isfinite(stdev):
         return 0.0
-    m3 = sum(((x - mean) / stdev) ** 3 for x in vals) / n
-    return round(m3, 3)
+    z3 = math.fsum(((x - mean) / stdev) ** 3 for x in vals)
+    g1 = (n / ((n - 1) * (n - 2))) * z3
+    return round(g1, 3) if math.isfinite(g1) else 0.0
 
 
 def _betacf(a: float, b: float, x: float) -> float:
@@ -617,17 +895,40 @@ def _reg_incomplete_beta(a: float, b: float, x: float) -> float:
 
 
 def _pearson_with_p(xs: list[float], ys: list[float]) -> tuple[float | None, float | None]:
+    """计算 Pearson 相关系数 r 与双侧 p 值（C 级 map 内积加速 + 大数缩放防 1e308 溢出 + 防 1.0/0.0 误舍入）。"""
     n = len(xs)
     if n < 3 or n != len(ys):
         return None, None
-    mx = statistics.fmean(xs)
-    my = statistics.fmean(ys)
-    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    dx = math.sqrt(sum((x - mx) ** 2 for x in xs))
-    dy = math.sqrt(sum((y - my) ** 2 for y in ys))
-    if dx == 0 or dy == 0:
+    mx = _safe_mean(xs)
+    my = _safe_mean(ys)
+    dx_raw = [x - mx for x in xs]
+    dy_raw = [y - my for y in ys]
+    sx_max = max(abs(v) for v in dx_raw)
+    sy_max = max(abs(v) for v in dy_raw)
+    if sx_max == 0.0 or sy_max == 0.0:
         return None, None
-    r_exact = max(-1.0, min(1.0, num / (dx * dy)))
+    if sx_max > 1e100 or sx_max < 1e-100:
+        inv_x = 1.0 / sx_max
+        dx_raw = [v * inv_x for v in dx_raw]
+    if sy_max > 1e100 or sy_max < 1e-100:
+        inv_y = 1.0 / sy_max
+        dy_raw = [v * inv_y for v in dy_raw]
+
+    num = sum(map(operator.mul, dx_raw, dy_raw))
+    ssx = sum(map(operator.mul, dx_raw, dx_raw))
+    ssy = sum(map(operator.mul, dy_raw, dy_raw))
+    denom = math.sqrt(ssx) * math.sqrt(ssy)
+    if denom == 0.0 or not math.isfinite(denom):
+        return None, None
+    r_exact = max(-1.0, min(1.0, num / denom))
+
+    # 避免非完全共线数据（如 0.9997）被误舍入成 1.0
+    r_disp = round(r_exact, 3)
+    if abs(r_disp) == 1.0 and abs(r_exact) < 1.0 - 1e-9:
+        r_disp = round(r_exact, 6)
+        if abs(r_disp) == 1.0:
+            r_disp = math.copysign(0.999999, r_exact)
+
     p_val: float | None = None
     if n >= 4:
         df = n - 2
@@ -636,15 +937,28 @@ def _pearson_with_p(xs: list[float], ys: list[float]) -> tuple[float | None, flo
         else:
             t2 = (r_exact * r_exact * df) / (1.0 - r_exact * r_exact)
             x = df / (df + t2)
-            p_val = round(max(0.0, min(1.0, _reg_incomplete_beta(df / 2.0, 0.5, x))), 6)
-    return round(r_exact, 3), p_val
+            p_exact = max(0.0, min(1.0, _reg_incomplete_beta(df / 2.0, 0.5, x)))
+            # 非零极小 p 值保留科学计数精度，不误舍入成精确 0.0
+            if 0.0 < p_exact < 1e-6:
+                p_val = float(f"{p_exact:.2e}")
+            else:
+                p_val = round(p_exact, 6)
+    return r_disp, p_val
 
 
 def _classify_metadata_role(col: str, non_missing: list[str]) -> str | None:
     if META_IP_PRIVACY_RE.match(col):
         return "ip_privacy"
-    if non_missing and sum(1 for v in non_missing if IPV4_VALUE_RE.match(v)) / len(non_missing) >= 0.5:
-        return "ip_privacy"
+    if non_missing:
+        n_nm = len(non_missing)
+        if sum(1 for v in non_missing if IPV4_VALUE_RE.match(v)) / n_nm >= 0.5:
+            return "ip_privacy"
+        if sum(1 for v in non_missing if EMAIL_VALUE_RE.match(v)) / n_nm >= 0.5:
+            return "ip_privacy"
+        if sum(1 for v in non_missing if CN_PHONE_VALUE_RE.match(v)) / n_nm >= 0.5:
+            return "ip_privacy"
+        if sum(1 for v in non_missing if CN_IDCARD_VALUE_RE.match(v)) / n_nm >= 0.5:
+            return "ip_privacy"
     if META_SUBMIT_TIME_RE.match(col):
         return "submit_time"
     if META_DURATION_RE.match(col):
@@ -655,9 +969,9 @@ def _classify_metadata_role(col: str, non_missing: list[str]) -> str | None:
 
 
 def _basic_stats(s_nums: list[float]) -> dict[str, Any]:
-    mean = statistics.fmean(s_nums)
-    stdev = statistics.stdev(s_nums) if len(s_nums) >= 2 else 0.0
-    med = statistics.median(s_nums)
+    mean = _safe_mean(s_nums)
+    stdev, _ = _safe_stdev_and_variance(s_nums, mean)
+    med = _safe_median(s_nums)
     q1 = _percentile(s_nums, 0.25)
     q3 = _percentile(s_nums, 0.75)
     iqr = q3 - q1
@@ -665,14 +979,14 @@ def _basic_stats(s_nums: list[float]) -> dict[str, Any]:
     outliers = sum(1 for x in s_nums if x < lo or x > hi)
     skew = _skewness(s_nums, mean, stdev)
     return {
-        "mean": round(mean, 4),
-        "std": round(stdev, 4),
-        "median": round(med, 4),
-        "q1": round(q1, 4),
-        "q3": round(q3, 4),
-        "iqr": round(iqr, 4),
-        "min": round(s_nums[0], 4),
-        "max": round(s_nums[-1], 4),
+        "mean": round(mean, 4) if abs(mean) < 1e15 else mean,
+        "std": round(stdev, 4) if abs(stdev) < 1e15 else stdev,
+        "median": round(med, 4) if abs(med) < 1e15 else med,
+        "q1": round(q1, 4) if abs(q1) < 1e15 else q1,
+        "q3": round(q3, 4) if abs(q3) < 1e15 else q3,
+        "iqr": round(iqr, 4) if abs(iqr) < 1e15 else iqr,
+        "min": round(s_nums[0], 4) if abs(s_nums[0]) < 1e15 else s_nums[0],
+        "max": round(s_nums[-1], 4) if abs(s_nums[-1]) < 1e15 else s_nums[-1],
         "skewness": skew,
         "outliers_iqr": outliers,
     }
@@ -691,16 +1005,28 @@ def _alpha_grade(alpha: float) -> str:
 
 
 def _compute_cronbach_alpha(matrix: list[list[float]]) -> float | None:
-    """按成列完整样本计算 Cronbach's α（与 SPSS 口径一致）。matrix: N 行 × K 列。"""
+    """按成列完整样本计算 Cronbach's α（与 SPSS 口径一致，抗大数溢出）。matrix: N 行 × K 列。"""
     n = len(matrix)
     if n < 3 or not matrix[0]:
         return None
     k = len(matrix[0])
     if k < 2:
         return None
-    col_vars = [statistics.variance(row[j] for row in matrix) for j in range(k)]
-    totals = [sum(row) for row in matrix]
-    total_var = statistics.variance(totals)
+    # 使用统一中心化缩放计算方差比，防极大值溢出
+    col_means = [_safe_mean([row[j] for row in matrix]) for j in range(k)]
+    max_dev = 0.0
+    for row in matrix:
+        for j in range(k):
+            d = abs(row[j] - col_means[j])
+            if d > max_dev:
+                max_dev = d
+    if max_dev == 0.0:
+        return None
+    inv = 1.0 / max_dev
+    scaled_cols = [[(row[j] - col_means[j]) * inv for row in matrix] for j in range(k)]
+    col_vars = [sum(v * v for v in col) / (n - 1) for col in scaled_cols]
+    totals = [sum(scaled_cols[j][i] for j in range(k)) for i in range(n)]
+    total_var = sum(t * t for t in totals) / (n - 1)
     if total_var <= 1e-12:
         return None
     alpha = (k / (k - 1)) * (1.0 - sum(col_vars) / total_var)
@@ -775,16 +1101,27 @@ def _analyze_scale_reliability(
     rows: list[dict[str, str]],
     likert_extractors: dict[str, dict[str, int] | None],
     explicit_range: tuple[float, float] | None = None,
+    *,
+    allow_euro_decimal: bool = False,
 ) -> tuple[dict[str, Any], list[float | None]]:
-    """计算单维度 Cronbach's α、各题 CITC、删题后 α 及逐行维度均分（支持反向计分自动反转）。"""
+    """计算单维度 Cronbach's α、各题 CITC、删题后 α 及逐行维度均分（支持反向计分自动反转与越界拦截）。"""
     item_cols = [col for col, _ in item_specs]
     reversed_items = [col for col, is_rev in item_specs if is_rev]
     has_reversed = bool(reversed_items)
     rng_min, rng_max, rng_source = (
         _infer_scale_range(item_specs, rows, likert_extractors, explicit_range)
-        if has_reversed
+        if (has_reversed or explicit_range is not None)
         else (None, None, "none")
     )
+
+    # P0-6: 若显式传了 --scale-range 或推断为标准量表范围，逐列校验越界值并按缺失剔除（防 99 反转成 -29）
+    enforce_bounds = explicit_range is not None or (
+        has_reversed and rng_source in {"text_likert_1_5", "inferred_likert_5", "inferred_likert_7", "inferred_scale_0_4"}
+    )
+    out_of_range_counts: Counter[str] = Counter()
+    out_of_range_samples: dict[str, list[float]] = {}
+    non_numeric_item_counts: Counter[str] = Counter()
+    valid_item_counts: Counter[str] = Counter()
 
     row_means: list[float | None] = []
     complete_matrix: list[list[float]] = []
@@ -794,21 +1131,32 @@ def _analyze_scale_reliability(
         complete = True
         for col, is_rev in item_specs:
             raw_v = r.get(col, "").strip()
-            if raw_v.lower() in MISSING_TOKENS:
+            if raw_v.lower() in MISSING_TOKENS or raw_v == CONTEXTUAL_MISSING_NONE_TOKEN:
                 complete = False
-                break
+                continue
             mp = likert_extractors.get(col)
             if mp is not None:
                 if raw_v not in mp:
+                    non_numeric_item_counts[col] += 1
                     complete = False
-                    break
+                    continue
                 val = float(mp[raw_v])
             else:
-                fv = _try_float(raw_v)
+                fv = _try_float(raw_v, allow_euro_decimal=allow_euro_decimal)
                 if fv is None:
+                    non_numeric_item_counts[col] += 1
                     complete = False
-                    break
+                    continue
                 val = fv
+            valid_item_counts[col] += 1
+            if enforce_bounds and rng_min is not None and rng_max is not None:
+                if val < rng_min - 1e-9 or val > rng_max + 1e-9:
+                    out_of_range_counts[col] += 1
+                    samples = out_of_range_samples.setdefault(col, [])
+                    if len(samples) < 3:
+                        samples.append(val)
+                    complete = False
+                    continue
             if is_rev and rng_min is not None and rng_max is not None:
                 val = (rng_min + rng_max) - val
             vals.append(val)
@@ -818,9 +1166,34 @@ def _analyze_scale_reliability(
         else:
             row_means.append(None)
 
+    # P1: --scale 中若有纯文本/非数值列（全部或绝大部分不可解析为数值/量表），直接报错拒绝
+    for col, _ in item_specs:
+        v_cnt = valid_item_counts[col]
+        bad_cnt = non_numeric_item_counts[col]
+        if bad_cnt > 0 and v_cnt == 0:
+            raise ValueError(
+                f"--scale 维度 `{scale_name}` 包含非数值/非量表文本列 `{col}`（{bad_cnt} 条文本无法转为量表分值），"
+                "请先移除文本列或确认该列是否为标准 Likert 文本选项。"
+            )
+
     alpha = _compute_cronbach_alpha(complete_matrix)
     items_detail: list[dict[str, Any]] = []
     scale_warnings: list[str] = []
+
+    if out_of_range_counts:
+        oor_parts = [
+            f"{col}={cnt}个(如{out_of_range_samples[col]})"
+            for col, cnt in out_of_range_counts.items()
+        ]
+        scale_warnings.append(
+            f"【量表越界拦截】维度 `{scale_name}` 存在超出量表范围 [{rng_min:g}, {rng_max:g}] 的异常值，"
+            f"已按缺失剔除不参与反转/信度/均分计算：{', '.join(oor_parts)}"
+        )
+
+    for col, bad_cnt in non_numeric_item_counts.items():
+        scale_warnings.append(
+            f"维度 `{scale_name}` 题项 `{col}` 含 {bad_cnt} 条无法解析为数值的非缺失文本，已在成列完整口径下剔除"
+        )
 
     if has_reversed and rng_source == "observed_minmax":
         scale_warnings.append(
@@ -830,14 +1203,27 @@ def _analyze_scale_reliability(
     if complete_matrix and len(item_specs) >= 2:
         for idx, (col, is_rev) in enumerate(item_specs):
             xs = [row[idx] for row in complete_matrix]
+            is_const_item = len(set(xs)) <= 1
             rest_sum = [sum(row) - row[idx] for row in complete_matrix]
             citc, _ = _pearson_with_p(xs, rest_sum)
             alpha_del: float | None = None
             if len(item_specs) >= 3:
                 sub_mat = [row[:idx] + row[idx + 1 :] for row in complete_matrix]
                 alpha_del = _compute_cronbach_alpha(sub_mat)
-            items_detail.append({"item": col, "reversed": is_rev, "citc": citc, "alpha_if_deleted": alpha_del})
-            if citc is not None and citc < 0.3:
+            items_detail.append(
+                {
+                    "item": col,
+                    "reversed": is_rev,
+                    "is_constant": is_const_item,
+                    "citc": citc,
+                    "alpha_if_deleted": alpha_del,
+                }
+            )
+            if is_const_item:
+                scale_warnings.append(
+                    f"维度 `{scale_name}` 题项 `{col}` 在完整样本中为零方差常量题（所有值均为 {xs[0]:g}），无法计算有效 CITC，建议核查或剔除"
+                )
+            elif citc is not None and citc < 0.3:
                 hint = (
                     f"（负相关，高度疑似反向计分题未转码，可在 --scale 中写作 -{col} 或 {col}(R) 自动反转）"
                     if (citc < 0 and not is_rev)
@@ -855,8 +1241,9 @@ def _analyze_scale_reliability(
         "name": scale_name,
         "items": item_cols,
         "reversed_items": reversed_items,
-        "scale_range_used": [rng_min, rng_max] if has_reversed else None,
+        "scale_range_used": [rng_min, rng_max] if (rng_min is not None and rng_max is not None) else None,
         "scale_range_source": rng_source,
+        "out_of_range_counts": dict(out_of_range_counts),
         "n_items": len(item_cols),
         "n_complete": len(complete_matrix),
         "n_total": len(rows),
@@ -870,41 +1257,99 @@ def _analyze_scale_reliability(
     return out, row_means
 
 
+def _split_scale_tokens(cols_str: str) -> list[str]:
+    """拆分 --scale 题项列表，支持双引号包裹（如 "A,B"）或反斜杠转义（如 A\\,B）引用含逗号列名。"""
+    tokens: list[str] = []
+    buf: list[str] = []
+    in_quote = False
+    i = 0
+    n = len(cols_str)
+    while i < n:
+        ch = cols_str[i]
+        if ch == "\\" and i + 1 < n and cols_str[i + 1] in {",", "，", '"', "\\"}:
+            buf.append(cols_str[i + 1])
+            i += 2
+            continue
+        if ch == '"':
+            in_quote = not in_quote
+            i += 1
+            continue
+        if not in_quote and ch in {",", "，"}:
+            tok = "".join(buf).strip()
+            if tok:
+                tokens.append(tok)
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if in_quote:
+        raise ValueError(f"--scale 题项列表中存在未闭合双引号: {cols_str!r}")
+    tail = "".join(buf).strip()
+    if tail:
+        tokens.append(tail)
+    return tokens
+
+
 def _parse_scale_specs(
     scale_specs: list[str] | None,
     headers: list[str],
 ) -> list[tuple[str, list[tuple[str, bool]]]]:
+    if not scale_specs:
+        return []
     header_set = set(headers)
     parsed: list[tuple[str, list[tuple[str, bool]]]] = []
-    for raw in scale_specs or []:
+    seen_scale_names: set[str] = set()
+    for raw in scale_specs:
         spec = raw.strip()
         if not spec:
-            continue
+            raise ValueError(
+                '--scale 参数不能为空（禁止静默回退自动全量表）。正确用法示例: --scale "满意度=Q1,Q2,-Q3"'
+            )
         if "=" not in spec:
             raise ValueError(
                 f"--scale 格式无效: {spec!r}。正确用法示例: --scale \"服务质量=Q1,Q2,-Q3\" 或 \"服务质量=Q1,Q2,Q3(R)\""
             )
         name, cols_str = spec.split("=", 1)
         name = name.strip()
-        tokens = [c.strip() for c in re.split(r"[,，]", cols_str) if c.strip()]
+        tokens = _split_scale_tokens(cols_str)
         if not name or len(tokens) < 2:
             raise ValueError(
                 f"--scale 维度 `{name or '?'}` 至少需要 2 个题项列（当前: {tokens}）。示例: --scale \"服务质量=Q1,Q2,-Q3\""
             )
+        # P1: 维度重名与撞原始列名校验
+        if name in seen_scale_names:
+            raise ValueError(f"--scale 存在重复维度名称 `{name}`，请为每个维度指定唯一名称。")
+        if name in header_set:
+            raise ValueError(
+                f"--scale 维度名称 `{name}` 与原始数据列名冲突（会导致导出表头重复或顶替原列），请改用区分名称（如 `{name}_维度`）。"
+            )
+        seen_scale_names.add(name)
+
         resolved: list[tuple[str, bool]] = []
+        seen_items: set[str] = set()
         missing: list[str] = []
         for tok in tokens:
+            col_name: str | None = None
+            is_rev = False
             if tok in header_set:
-                resolved.append((tok, False))
+                col_name, is_rev = tok, False
+            elif tok.startswith("-") and tok[1:].strip() in header_set:
+                col_name, is_rev = tok[1:].strip(), True
+            else:
+                m_rev = REVERSE_SUFFIX_RE.match(tok)
+                if m_rev and m_rev.group(1).strip() in header_set:
+                    col_name, is_rev = m_rev.group(1).strip(), True
+            if col_name is None:
+                missing.append(tok)
                 continue
-            if tok.startswith("-") and tok[1:].strip() in header_set:
-                resolved.append((tok[1:].strip(), True))
-                continue
-            m_rev = REVERSE_SUFFIX_RE.match(tok)
-            if m_rev and m_rev.group(1).strip() in header_set:
-                resolved.append((m_rev.group(1).strip(), True))
-                continue
-            missing.append(tok)
+            # P0-5: 维度内重复题项校验（防止 D=Q1,Q1 使 α 虚高到 1.0）
+            if col_name in seen_items:
+                raise ValueError(
+                    f"--scale 维度 `{name}` 包含重复题项列 `{col_name}`（重复题项会导致 Cronbach's α 虚高），请去重后重试。"
+                )
+            seen_items.add(col_name)
+            resolved.append((col_name, is_rev))
         if missing:
             raise ValueError(f"--scale 维度 `{name}` 包含不存在的列: {missing}；可用列名: {headers}")
         parsed.append((name, resolved))
@@ -918,10 +1363,15 @@ def profile_csv(
     sheet: str | None = None,
     scale_range: str | None = None,
     export_dims_path: Path | None = None,
+    include_items: bool = False,
+    no_clobber: bool = False,
 ) -> dict[str, Any]:
+    if export_dims_path is not None:
+        _assert_safe_output_path(export_dims_path, [path], no_clobber=no_clobber)
     headers, rows, enc, parse_warnings, sheet_name = _read_table(path, sheet=sheet)
+    allow_euro_decimal = any("欧式逗号小数" in w for w in parse_warnings)
 
-    # --group / --scale / --scale-range / --export-dims 严格校验（#20 + Issue #2 #6 + Issue #4 #2）
+    # --group / --scale / --scale-range / --export-dims 严格校验（#20 + Issue #2 #6 + Issue #4 #2 + Issue #7）
     requested_groups = [g.strip() for g in (group_cols or []) if g.strip()]
     missing_groups = [g for g in requested_groups if g not in headers]
     if missing_groups:
@@ -941,29 +1391,41 @@ def profile_csv(
     constant_cols: list[str] = []
     duration_cols: list[str] = []
     likert_row_extractors: dict[str, dict[str, int] | None] = {}
+    parsed_numeric_cache: dict[str, list[float | None]] = {}
     warnings: list[str] = list(parse_warnings)
     recommendations: list[str] = []
 
     for col in headers:
         raw_vals = [r.get(col, "") for r in rows]
-        non_missing = [v for v in raw_vals if v.lower() not in MISSING_TOKENS]
-        n_valid = len(non_missing)
-        missing_rate = round((n_rows - n_valid) / n_rows, 4) if n_rows else 0.0
+        # 仅当同列不含「有」（非“有/无”二分类）时，将中文「无」视作缺失词
+        has_you_value = any(v.strip() == "有" for v in raw_vals)
+        treat_wu_as_missing = not has_you_value
+        non_missing = [v for v in raw_vals if not _is_missing_for_col(v, treat_wu_as_missing=treat_wu_as_missing)]
+        n_non_missing = len(non_missing)
+        missing_rate = round((n_rows - n_non_missing) / n_rows, 4) if n_rows else 0.0
         n_unique = len(set(non_missing))
 
-        nums = [x for x in (_try_float(v) for v in non_missing) if x is not None]
-        is_numeric = n_valid > 0 and (len(nums) / n_valid) >= 0.9
-        is_date = (not is_numeric) and n_valid > 0 and (
-            sum(1 for v in non_missing if DATE_LIKE_RE.match(v)) / n_valid >= 0.8
+        # 优先判定隐私/元数据列，避免电话号码被当成数值算均值、避免姓名/邮箱/微信原值进入 JSON
+        meta_role = _classify_metadata_role(col, non_missing)
+
+        parsed_details = [_parse_numeric_detail(v, allow_euro_decimal=allow_euro_decimal) for v in non_missing]
+        nums = [d[0] for d in parsed_details if d[0] is not None]
+        invalid_numeric_samples = [v for v, d in zip(non_missing, parsed_details) if d[0] is None]
+        currency_units = {d[1] for d in parsed_details if d[0] is not None and d[1] is not None}
+        pct_count = sum(1 for d in parsed_details if d[0] is not None and d[2])
+        plain_num_count = sum(1 for d in parsed_details if d[0] is not None and not d[2])
+
+        is_numeric = (meta_role is None) and n_non_missing > 0 and (len(nums) / n_non_missing) >= 0.9
+        is_date = (meta_role is None) and (not is_numeric) and n_non_missing > 0 and (
+            sum(1 for v in non_missing if _is_valid_date_str(v)) / n_non_missing >= 0.8
         )
 
-        meta_role = _classify_metadata_role(col, non_missing)
-        is_id_like = (
+        is_id_like = (meta_role is None) and (
             ID_COL_NAME_RE.match(col) is not None
             or (
                 is_numeric
-                and n_valid >= 5
-                and n_unique == n_valid
+                and len(nums) >= 5
+                and n_unique == n_non_missing
                 and all(abs(x - round(x)) < 1e-9 for x in nums)
                 and re.search(r"(?:^id$|_id$|编号|序号|code)", col, re.IGNORECASE) is not None
             )
@@ -974,25 +1436,27 @@ def profile_csv(
             is_numeric
             and not is_id_like
             and not meta_role
-            and n_valid >= 3
+            and not currency_units
+            and pct_count == 0
+            and len(nums) >= 3
             and NON_LIKERT_NAME_RE.search(col) is None
             and all(abs(x - round(x)) < 1e-9 for x in nums)
             and min(nums) >= 1
             and max(nums) <= 7
-            and n_unique <= 7
+            and len(set(int(round(x)) for x in nums)) <= 7
         )
 
         info: dict[str, Any] = {
             "name": col,
             "type": "empty",
-            "n_valid": n_valid,
-            "missing_count": n_rows - n_valid,
+            "n_valid": n_non_missing,
+            "missing_count": n_rows - n_non_missing,
             "missing_rate": missing_rate,
             "n_unique": n_unique,
             "is_constant": False,
         }
 
-        if n_valid == 0:
+        if n_non_missing == 0:
             col_type = "empty"
             warnings.append(f"列 `{col}` 全部为缺失值（n_valid=0），无有效数据")
         elif meta_role is not None:
@@ -1002,8 +1466,9 @@ def profile_csv(
             if meta_role == "duration":
                 duration_cols.append(col)
             elif meta_role == "ip_privacy":
+                # 隐私列绝不在 JSON 中输出任何原值样本
                 warnings.append(
-                    f"【隐私安全提醒】列 `{col}` 包含 IP/个人隐私信息，已自动排除出分析；严禁写入论文或公开附录，请先脱敏删除"
+                    f"【隐私安全提醒】列 `{col}` 包含个人隐私/联系方式/IP 信息，已自动隔离排除出数值统计且不输出原值；严禁写入论文或公开附录，请先脱敏删除"
                 )
         elif is_id_like:
             col_type = "id_like"
@@ -1012,13 +1477,20 @@ def profile_csv(
             col_type = "likert"
             likert_cols.append(col)
             likert_row_extractors[col] = None
+            info["n_valid"] = len(nums)
+            if invalid_numeric_samples:
+                info["n_invalid_numeric"] = len(invalid_numeric_samples)
+                info["invalid_samples"] = invalid_numeric_samples[:5]
+                warnings.append(
+                    f"【脏值提醒】量表列 `{col}` 含 {len(invalid_numeric_samples)} 个非空但无法解析的值（如 {invalid_numeric_samples[:3]}），已剔除不计入 n_valid"
+                )
             s_nums = sorted(nums)
             st = _basic_stats(s_nums)
             st["outliers_iqr"] = 0  # 量表端点不视为离群点
             info["stats"] = st
             cnts = Counter(int(round(x)) for x in nums)
             info["distribution"] = [
-                {"value": k, "count": cnts[k], "pct": round(cnts[k] / n_valid * 100, 1)}
+                {"value": k, "count": cnts[k], "pct": round(cnts[k] / len(nums) * 100, 1)}
                 for k in sorted(cnts)
             ]
         elif text_likert is not None:
@@ -1026,6 +1498,7 @@ def profile_csv(
             likert_cols.append(col)
             used_map, encoded = text_likert
             likert_row_extractors[col] = used_map
+            info["n_valid"] = len(encoded)
             s_enc = sorted(float(x) for x in encoded)
             st = _basic_stats(s_enc)
             st["outliers_iqr"] = 0
@@ -1039,10 +1512,33 @@ def profile_csv(
         elif is_numeric:
             col_type = "numeric"
             numeric_cols.append(col)
+            info["n_valid"] = len(nums)
+            if currency_units:
+                info["currency_units"] = sorted(currency_units)
+                if len(currency_units) > 1:
+                    warnings.append(
+                        f"【量纲混用警告】列 `{col}` 混用了多种货币/量纲单位 {sorted(currency_units)}，直接求均值可能失真，请先统一单位"
+                    )
+            if pct_count > 0 and plain_num_count > 0:
+                info["mixed_percent_plain"] = True
+                warnings.append(
+                    f"【百分号混排警告】列 `{col}` 同时包含带 % 值（{pct_count} 条）与纯数值（{plain_num_count} 条），存在 100 倍口径偏差风险，请先统一为同一比例或百分数格式"
+                )
+            if invalid_numeric_samples:
+                info["n_invalid_numeric"] = len(invalid_numeric_samples)
+                info["invalid_samples"] = invalid_numeric_samples[:5]
+                warnings.append(
+                    f"【脏值提醒】数值列 `{col}` 含 {len(invalid_numeric_samples)} 个非空但不可解析文本（如 {invalid_numeric_samples[:3]}），已从统计中剔除（真实有效 n_valid={len(nums)}）"
+                )
+            # 缓存逐行数值向量用于快速计算相关矩阵（避免二次循环重复解析）
+            parsed_numeric_cache[col] = [
+                None if _is_missing_for_col(v, treat_wu_as_missing=treat_wu_as_missing) else _try_float(v, allow_euro_decimal=allow_euro_decimal)
+                for v in raw_vals
+            ]
             s_nums = sorted(nums)
             st = _basic_stats(s_nums)
             info["stats"] = st
-            if n_unique > 1:
+            if len(set(nums)) > 1:
                 if abs(st["skewness"]) >= 1.5:
                     warnings.append(f"列 `{col}` 明显偏态（skew={st['skewness']}），建议使用中位数+IQR 或箱线图/对数坐标，勿仅汇报均值")
                 if st["outliers_iqr"] > 0:
@@ -1050,7 +1546,7 @@ def profile_csv(
         elif is_date:
             col_type = "date_like"
             date_cols.append(col)
-        elif n_unique <= max(15, int(n_valid * 0.4)):
+        elif n_unique <= max(15, int(n_non_missing * 0.4)):
             col_type = "categorical"
             categorical_cols.append(col)
             top_counts = Counter(non_missing).most_common(6)
@@ -1063,7 +1559,8 @@ def profile_csv(
         info["type"] = col_type
 
         # 非元数据常量列零方差检测（#13）
-        if col_type not in {"metadata", "id_like", "empty"} and n_valid >= 2 and n_unique == 1:
+        eff_unique = len(set(nums)) if col_type in {"numeric", "likert"} else n_unique
+        if col_type not in {"metadata", "id_like", "empty"} and info["n_valid"] >= 2 and eff_unique == 1:
             info["is_constant"] = True
             constant_cols.append(col)
             sample_val = non_missing[0]
@@ -1157,8 +1654,9 @@ def profile_csv(
                 f"【问卷质量警告】检测到 {dup_extra} 份多余重复答卷（共涉及 {dup_involved}/{n_rows} 行，重复率 {dup_pct}%，分析列内容完全一致），建议核查去重"
             )
 
-    # 分组样本量统计与小样本拦截（元数据不参与自动分组）
+    # 分组样本量统计与小样本拦截（元数据不参与自动分组；超过 12 组显式标注截断）
     group_summary: dict[str, dict[str, int]] = {}
+    group_total_unique: dict[str, int] = {}
     target_groups = list(requested_groups)
     if not target_groups:
         non_const_cats = [c for c in categorical_cols if c not in constant_cols]
@@ -1169,7 +1667,12 @@ def profile_csv(
         if gcol in metadata_cols:
             warnings.append(f"注意：手动指定的分组列 `{gcol}` 属于元数据列，请确认是否具有研究分组意义")
         counts = Counter(r.get(gcol, "") for r in rows if r.get(gcol, "").lower() not in MISSING_TOKENS)
+        group_total_unique[gcol] = len(counts)
         group_summary[gcol] = dict(counts.most_common(12))
+        if len(counts) > 12:
+            warnings.append(
+                f"分组列 `{gcol}` 共含 {len(counts)} 个唯一组别，摘要仅展示 Top 12 组（已截断 {len(counts) - 12} 组），完整分布请查阅原始列或聚合分组"
+            )
         if counts:
             min_n = min(counts.values())
             if min_n < 10:
@@ -1177,26 +1680,84 @@ def profile_csv(
                     f"分组列 `{gcol}` 存在小样本组（最小 n={min_n} < 10）：【主动拦截】严禁仅画均值柱状图，应改用散点抖动图（Strip/Swarm）+ 中位数/均值线"
                 )
 
-    # 数值列两两相关系数与实算 p 值（严格排除常量列，#13/#18）
+    # 数值列两两相关系数与实算 p 值（使用预解析列向量 + 快速内积，彻底消除 100k×20 二次爆炸）
     active_numeric_cols = [c for c in numeric_cols if c not in constant_cols]
     active_likert_cols = [c for c in likert_cols if c not in constant_cols]
     correlations: list[dict[str, Any]] = []
+    if n_rows * len(active_numeric_cols) >= 500_000:
+        warnings.append(
+            f"【大样本提示】当前数据集规模较大（{n_rows} 行 × {len(active_numeric_cols)} 个数值列），已启用列向量预解析与快速内积计算相关矩阵。"
+        )
+    col_has_none = {c: (None in parsed_numeric_cache[c]) for c in active_numeric_cols}
+    # 对无缺失数值列预计算单位中心向量 z = (x - mean) / ||x - mean||，将 K*(K-1)/2 次相关降至单次 C 级 map 内积
+    unit_vecs: dict[str, list[float] | None] = {}
+    for c in active_numeric_cols:
+        if col_has_none[c]:
+            continue
+        vec: list[float] = parsed_numeric_cache[c]  # type: ignore[assignment]
+        mc = _safe_mean(vec)
+        centered = [x - mc for x in vec]
+        smax = max(abs(v) for v in centered)
+        if smax == 0.0:
+            unit_vecs[c] = None
+            continue
+        if smax > 1e100 or smax < 1e-100:
+            inv_s = 1.0 / smax
+            centered = [v * inv_s for v in centered]
+        norm = math.sqrt(sum(map(operator.mul, centered, centered)))
+        if norm == 0.0 or not math.isfinite(norm):
+            unit_vecs[c] = None
+            continue
+        inv_norm = 1.0 / norm
+        unit_vecs[c] = [v * inv_norm for v in centered]
+
+    def _finalize_r_p(r_exact: float, n_obs: int) -> tuple[float, float | None]:
+        r_clamped = max(-1.0, min(1.0, r_exact))
+        r_disp = round(r_clamped, 3)
+        if abs(r_disp) == 1.0 and abs(r_clamped) < 1.0 - 1e-9:
+            r_disp = round(r_clamped, 6)
+            if abs(r_disp) == 1.0:
+                r_disp = math.copysign(0.999999, r_clamped)
+        p_val_out: float | None = None
+        if n_obs >= 4:
+            df = n_obs - 2
+            if abs(r_clamped) >= 1.0 - 1e-12:
+                p_val_out = 0.0
+            else:
+                t2 = (r_clamped * r_clamped * df) / (1.0 - r_clamped * r_clamped)
+                x_b = df / (df + t2)
+                p_exact = max(0.0, min(1.0, _reg_incomplete_beta(df / 2.0, 0.5, x_b)))
+                p_val_out = float(f"{p_exact:.2e}") if (0.0 < p_exact < 1e-6) else round(p_exact, 6)
+        return r_disp, p_val_out
+
     for i in range(len(active_numeric_cols)):
+        c1 = active_numeric_cols[i]
+        v1_all = parsed_numeric_cache[c1]
+        has_n1 = col_has_none[c1]
         for j in range(i + 1, len(active_numeric_cols)):
-            c1, c2 = active_numeric_cols[i], active_numeric_cols[j]
-            xs: list[float] = []
-            ys: list[float] = []
-            for r in rows:
-                v1, v2 = _try_float(r.get(c1, "")), _try_float(r.get(c2, ""))
-                if v1 is not None and v2 is not None:
-                    xs.append(v1)
-                    ys.append(v2)
-            r_val, p_val = _pearson_with_p(xs, ys)
+            c2 = active_numeric_cols[j]
+            v2_all = parsed_numeric_cache[c2]
+            if not has_n1 and not col_has_none[c2]:
+                z1, z2 = unit_vecs.get(c1), unit_vecs.get(c2)
+                if z1 is None or z2 is None:
+                    r_val, p_val = None, None
+                else:
+                    r_val, p_val = _finalize_r_p(sum(map(operator.mul, z1, z2)), n_rows)
+                n_pair = n_rows
+            else:
+                xs: list[float] = []
+                ys: list[float] = []
+                for a, b in zip(v1_all, v2_all):
+                    if a is not None and b is not None:
+                        xs.append(a)
+                        ys.append(b)
+                r_val, p_val = _pearson_with_p(xs, ys)
+                n_pair = len(xs)
             if r_val is not None:
                 rec_corr: dict[str, Any] = {
                     "col_a": c1,
                     "col_b": c2,
-                    "n_pair": len(xs),
+                    "n_pair": n_pair,
                     "n_total": n_rows,
                     "sample_basis": "pairwise_complete",
                     "pearson_r": r_val,
@@ -1215,7 +1776,12 @@ def profile_csv(
         scales_out: list[dict[str, Any]] = []
         for s_name, s_item_specs in parsed_scales:
             s_res, s_means = _analyze_scale_reliability(
-                s_name, s_item_specs, rows, likert_row_extractors, explicit_range=explicit_scale_range
+                s_name,
+                s_item_specs,
+                rows,
+                likert_row_extractors,
+                explicit_range=explicit_scale_range,
+                allow_euro_decimal=allow_euro_decimal,
             )
             scales_out.append(s_res)
             scale_composites[s_name] = s_means
@@ -1254,9 +1820,18 @@ def profile_csv(
                 )
 
         if export_dims_path is not None:
+            # 已打回 B 修复：导出保留 ID 列 + 分组/分类列 + 所有非维度数值/量表分析列（如结果变量“复购意愿”/控制变量），支持直接画“维度分×结果变量”散点
+            scale_item_set = {col for _, specs in parsed_scales for col, _ in specs}
             id_cols = [c["name"] for c in columns_info if c["type"] == "id_like"]
+            extra_analysis_cols = [
+                c["name"]
+                for c in columns_info
+                if c["type"] in {"numeric", "likert", "likert_text"}
+                and c["name"] not in constant_cols
+                and (include_items or c["name"] not in scale_item_set)
+            ]
             keep_cols: list[str] = []
-            for col_c in id_cols + requested_groups + [c for c in categorical_cols if c not in constant_cols]:
+            for col_c in id_cols + requested_groups + [c for c in categorical_cols if c not in constant_cols] + extra_analysis_cols:
                 if col_c in headers and col_c not in keep_cols and col_c not in s_names:
                     keep_cols.append(col_c)
             out_headers = keep_cols + s_names
@@ -1274,13 +1849,21 @@ def profile_csv(
                 "path": str(export_dims_path),
                 "rows": n_rows,
                 "id_and_group_cols": keep_cols,
+                "kept_non_scale_numeric_cols": extra_analysis_cols,
                 "columns": s_names,
                 "basis": "listwise_complete_per_scale",
-                "note": "维度均分按各维度成列完整样本（已含反向计分反转）导出；可直接传入 render_chart.py bar/scatter/heatmap 保持与正文统计口径一致。",
+                "note": "维度均分按各维度成列完整样本（已含反向计分反转）导出，并保留非维度结果/控制变量列；可直接传入 render_chart.py 绘制维度分×结果变量散点/分组/相关图。",
             }
     elif len(active_likert_cols) >= 3:
         ov_specs = [(c, False) for c in active_likert_cols]
-        ov_res, _ = _analyze_scale_reliability("全体量表题(自动聚合)", ov_specs, rows, likert_row_extractors)
+        ov_res, _ = _analyze_scale_reliability(
+            "全体量表题(自动聚合)",
+            ov_specs,
+            rows,
+            likert_row_extractors,
+            explicit_range=explicit_scale_range,
+            allow_euro_decimal=allow_euro_decimal,
+        )
         reliability["overall_likert"] = ov_res
         warnings.extend(ov_res["warnings"])
 
@@ -1338,6 +1921,7 @@ def profile_csv(
         "constant_cols": constant_cols,
         "columns": columns_info,
         "group_counts": group_summary,
+        "group_total_unique": group_total_unique,
         "correlations": correlations,
         "quality_checks": quality_checks,
         "reliability": reliability,
@@ -1360,15 +1944,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="零依赖科研数据剖析、问卷信度检验与防踩坑选图顾问脚本")
     parser.add_argument("file", type=Path, help="输入 CSV / TSV / XLSX 数据文件")
     parser.add_argument("--group", action="append", default=[], help="指定分组列名（可重复传入）")
-    parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，支持 -Q3 或 Q3(R) 标记反向计分题，如 "满意度=Q1,Q2,-Q3"')
-    parser.add_argument("--scale-range", type=str, default=None, help='可选：显式指定反向题量表上下限，如 "1-5" 或 "1-7"（默认自动推断）')
-    parser.add_argument("--export-dims", type=Path, default=None, help="可选：将 --scale 计算后的逐行维度均分导出为 UTF-8-BOM CSV，供 render_chart.py 直接画图")
-    parser.add_argument("--sheet", type=str, default=None, help="指定 .xlsx 工作表名称或序号（默认第 1 个工作表）")
+    parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，支持 -Q3 或 Q3(R) 标记反向计分题，含逗号列名用双引号或 \\, 转义，如 "满意度=Q1,Q2,-Q3"')
+    parser.add_argument("--scale-range", type=str, default=None, help='可选：显式指定反向题/越界检查量表上下限，如 "1-5" 或 "1-7"（默认自动推断）')
+    parser.add_argument("--export-dims", type=Path, default=None, help="可选：将 --scale 计算后的逐行维度均分及非维度分析列导出为 UTF-8-BOM CSV，供 render_chart.py 直接画图")
+    parser.add_argument("--include-items", action="store_true", help="配合 --export-dims 使用：同时保留 --scale 的原始组成题项列")
+    parser.add_argument("--sheet", type=str, default=None, help="指定 .xlsx 工作表名称或序号（默认首个可见工作表）")
     parser.add_argument("--out", type=Path, default=None, help="完整剖析明细落盘 JSON 路径")
+    parser.add_argument("--no-clobber", action="store_true", help="目标 --out 或 --export-dims 已存在时拒绝覆写")
     parser.add_argument("--json", action="store_true", help="直接向标准输出打印 JSON")
     args = parser.parse_args(argv)
 
     try:
+        _assert_safe_output_path(args.out, [args.file, args.export_dims], no_clobber=args.no_clobber)
         res = profile_csv(
             args.file,
             group_cols=args.group,
@@ -1376,6 +1963,8 @@ def main(argv: list[str] | None = None) -> int:
             sheet=args.sheet,
             scale_range=args.scale_range,
             export_dims_path=args.export_dims,
+            include_items=args.include_items,
+            no_clobber=args.no_clobber,
         )
         if args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1414,8 +2003,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if res["group_counts"]:
             print("\n--- 分组样本量 ---")
+            gt_map = res.get("group_total_unique") or {}
             for g, cnts in res["group_counts"].items():
-                print(f"  {g}: {cnts}")
+                tot_g = gt_map.get(g, len(cnts))
+                trunc_note = f" ...（共 {tot_g} 组，仅示 Top {len(cnts)}）" if tot_g > len(cnts) else ""
+                print(f"  {g}: {cnts}{trunc_note}")
 
         rel = res.get("reliability") or {}
         if rel.get("scales") or rel.get("overall_likert"):

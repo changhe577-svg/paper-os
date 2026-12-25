@@ -12,9 +12,9 @@
 
 <p>
   <a href="./README.md">简体中文</a> · <strong>English</strong> &nbsp;|&nbsp;
-  <a href="#built-for-chinese-thesis-constraints">Why Paper OS</a> ·
+  <a href="#why-paper-os">Why Paper OS</a> ·
   <a href="#showcase">Showcase</a> ·
-  <a href="#real-trial-anonymized--4-round-audit">Real Trial & Audits</a> ·
+  <a href="#real-trial-anonymized--5-round-audit">Real Trial & Audits</a> ·
   <a href="#quick-install">Quick Install</a> ·
   <a href="#3-minute-quick-demo">3-Min Demo</a> ·
   <a href="#four-zero-dependency-scripts">Stdlib Scripts</a> ·
@@ -27,18 +27,30 @@
 
 ---
 
-## Built for Chinese Thesis Constraints
+## Why Paper OS
+
+The hardest part of shipping a defense-ready thesis is never "finding another prompt"—it is **tool fragmentation and context bloat**:
+
+| Pain Point | Fragmented Prompts / Loose Skills | Paper OS |
+| :--- | :--- | :--- |
+| **Disconnected tools** | Separate prompts for citations, charts, drafting, review, de-AI, and Word formatting drift out of sync | **Single entry point, 6 seamless stages** — start from 0 or **jump in at any stage** |
+| **Context explosion** | Giant monolithic rules + single endless chat bloat past 100k+ tokens and lose coherence | **4-layer low-context architecture**: 68-line `SKILL.md` + mutually exclusive stage guides (measured static prompt 11.7–15.5 KB, ~2.5k–5.3k tokens) + external `state.json` + compact script summaries (**design target: 4k–12k tokens/turn**) |
+| **Fabricated refs & numbers** | Hallucinated DOIs or invented "+42% gain" claims | **Zero-fabrication rule + script hard gates**: `verify_refs.py` verifies real DOIs read-only; `docx_audit.py` blocks lost or fabricated numbers |
+| **Chart pitfalls** | Bare mean bars on small n, pie charts, dual Y-axes, broken CJK glyphs (`□□□`) | **Profile-first + direct stdlib SVG**: `profile_data.py` blocks bad charts & catches survey junk; `render_chart.py` renders 5 publication SVG chart types with zero dependencies |
+| **Broken university `.docx` templates** | Markdown → Pandoc round-trip destroys covers, section page numbers, headers & footers | **In-place OOXML Run-level patching** (with pure-stdlib fallback) + sanitized SVG vector embedding (`svgBlip`) + automated structure/number/citation verification |
+
+### Built for Chinese Thesis Constraints
 
 | Common Thesis Pitfall | How Paper OS Blocks or Solves It |
 | :--- | :--- |
-| **GB/T 7714 author/subtitle/issue formatting errors** | `verify_refs.py` merges Crossref subtitles, normalizes `Family Initials`, and preserves issue numbers without volume (`2023(4)`) |
-| **Chinese papers without DOIs (CNKI / NoteExpress / Zotero)** | `verify_refs.py import-bib` parses `.bib`/`.ris` (UTF-8 / GB18030) offline for missing-field & duplicate checks (explicitly states completeness-only; verify authenticity in CNKI) |
-| **Survey platform metadata & IP privacy leaks** | `profile_data.py` isolates submit time / duration / source / ID columns, flags IP/privacy columns for removal, and detects speeders, straight-lining & duplicate rows |
-| **Likert text scales & reverse-scored items** | Recognizes Chinese/English Likert text scales; `--scale "Dim=Q1,Q2,-Q3"` / `Q3(R)` auto-reverses items for Cronbach's alpha/CITC and exports `--export-dims` CSV directly for charts |
-| **Small-n bar chart abuse & SVG-to-Word failures** | Intercepts `n < 10` bare bars; `render_chart.py` generates 5 publication SVG chart types and `docx_audit.py embed-svg` embeds them into `.docx` via `svgBlip` + valid PNG fallback |
-| **False positives on anonymized `XXX` entities** | Downgrades `XXX` to a non-blocking warning (mutable via `--allow-placeholder XXX`) and exempts `TODO`/`XXX` inside reference titles, while hard-blocking `【待填】`/`[待核验]` |
-| **Silent number fabrication or cover/ref corruption** | `docx_audit.py verify` locks covers/headings/references/acknowledgements by default and enforces exact data-number conservation |
-| **Draft falling far short of word quota** | `docx_audit.py word-count` checks `state.json` chapter quotas & `.docx` body CJK count, raising alerts when deviation exceeds ±20% |
+| **GB/T 7714 author/subtitle/issue formatting errors** | `verify_refs.py` merges Crossref subtitles, normalizes `Family Initials`, preserves issue without volume (`2023(4)`), and keeps `[D]`/`[C]`/`[M]`/`[EB/OL]` fields intact |
+| **Chinese papers without DOIs (CNKI / NoteExpress / Zotero)** | `verify_refs.py import-bib` parses `.bib`/`.ris` (UTF-8 / GB18030, with `@string` & LaTeX unescape) offline for missing-field & duplicate checks (explicitly states completeness-only; verify authenticity in CNKI) |
+| **Survey platform metadata & privacy leaks** | `profile_data.py` isolates submit time / duration / source / ID / IP / name / email / phone / WeChat columns (zero raw PII in JSON) and detects speeders, straight-lining & duplicate rows |
+| **Likert text scales, reverse items & out-of-range values** | Recognizes CJK/English Likert text; `--scale "Dim=Q1,Q2,-Q3"` / `Q3(R)` auto-reverses items, blocks duplicate items & out-of-range values, and exports `--export-dims` (retaining outcome variables) for charts |
+| **Small-n bar chart abuse & SVG-to-Word failures** | Intercepts `n < 10` bare bars; `render_chart.py` generates 5 publication SVG chart types and `docx_audit.py embed-svg` sanitizes & embeds them via `svgBlip` + valid PNG fallback |
+| **False positives on anonymized `XXX` entities** | Downgrades `XXX` to a non-blocking warning (mutable via `--allow-placeholder XXX`) and exempts `TODO`/`XXX` inside reference titles, while hard-blocking `【待填】`/`【插图】`/`[待核验]` across body, tables, headers & footnotes |
+| **Silent number fabrication or cover/ref corruption** | `docx_audit.py verify` locks covers/headings/numbered references/acknowledgements by default and enforces exact data-number conservation (including tables, headers & footnotes, with `1,000 == 1000` equivalence) |
+| **Draft falling far short of word quota** | `docx_audit.py word-count` checks `state.json` chapter quotas & `.docx`/`.md` CJK counts (non-greedy handoff stripping, GB18030-safe), alerting when deviation exceeds ±20% |
 
 ---
 
@@ -57,13 +69,15 @@
 | **Stage 5 · Blind Review & De-AI** | 3-role peer review (incl. Devil's Advocate), 18-pattern scholarly de-AI | [05-review-and-de-ai.md](./skills/paper-os/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `05_review_report.md` |
 | **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `final.docx` + defense kit |
 
+> Full 6-stage walkthrough with verbatim script outputs from repository demo files: [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md).
+
 ---
 
 ## Showcase
 
 > **Full 0→1 Simulation Run**: A complete 6-stage simulated undergraduate thesis run (150 synthetic survey rows) caught 100% of injected speeders & straight-liners, computed reverse-scored Cronbach's alpha accurately, reduced Stage 5 de-AI risk score from **`20.0` to `2.0`**, and passed both final OOXML verification and citation audit ([walkthrough](./examples/end-to-end-walkthrough.md) · [synthetic datasets](./examples/data/README.md)).
 >
-> All 5 scientific figures and 4 terminal cards below are generated live from the **synthetic demo datasets** in [examples/data/](./examples/data/README.md) using the repository's zero-dependency Python stdlib scripts. Every command below can be copied and reproduced verbatim on a fresh clone.
+> All 5 scientific figures and 4 terminal cards below are generated live from the **synthetic demo datasets** in [examples/data/](./examples/data/README.md) using the repository's zero-dependency Python stdlib scripts. Every command below can be reproduced verbatim or regenerated in one command via `python scripts/generate_showcase.py`.
 
 ### 1. Zero-Dependency Publication SVG Figure Gallery (`render_chart.py`)
 
@@ -163,7 +177,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 
 ---
 
-## Real Trial (Anonymized) & 4-Round Audit
+## Real Trial (Anonymized) & 5-Round Audit
 
 ### 1. Anonymized Real Thesis Trial (Stage 1)
 
@@ -174,16 +188,17 @@ Tested on a real e-commerce survey-based undergraduate thesis (fully anonymized 
 - **Candid FINER assessment (`17 / 25`)**: Pointed out novelty and feasibility bottlenecks directly (*"writable, but success hinges on sample quality rather than prose polish"*).
 - **Live citation checks**: Verified SERVQUAL (1985) and E-S-QUAL (2005) via Crossref into GB/T 7714 format, and blocked an intentionally invalid DOI as `NOT_FOUND` (`[待核验]`).
 
-### 2. How We Verify Ourselves (4 Public Adversarial Audits)
+### 2. How We Verify Ourselves (5 Public Adversarial Audits)
 
-Every major improvement was stress-tested, reproduced with TDD tests, and signed off in public GitHub issues:
+Every major improvement was stress-tested, reproduced with TDD tests, and documented in public GitHub issues:
 
 - **[Issue #1](https://github.com/changhe577-svg/paper-os/issues/1)**: 25 bugs from two simulation runs (4 P0) — `.xlsx` parsing, OpenAlex 429 fallback rerank, GB/T 7714 formatting, placeholder blocking, survey quality checks, APA auditing — **25/25 verified**.
-- **[Issue #2](https://github.com/changhe577-svg/paper-os/issues/2)**: 8 edge-case & accuracy fixes — anonymized `XXX` handling, removing hardcoded author `mailto`, Python ≥ 3.10 + 5-node CI matrix, measured static prompt table, reverse-scored `-Q3`, and adding `render_chart.py` — **8/8 verified**.
+- **[Issue #2](https://github.com/changhe577-svg/paper-os/issues/2)**: 8 edge-case & accuracy fixes — anonymized `XXX` handling, removing hardcoded author `mailto`, Python ≥ 3.10 + multi-OS CI matrix, measured static prompt table, reverse-scored `-Q3`, and adding `render_chart.py` — **8/8 verified**.
 - **[Issue #3](https://github.com/changhe577-svg/paper-os/issues/3)**: Reproducible synthetic datasets, 5-chart SVG gallery, real terminal showcase cards, 3-minute demo & repository polish.
 - **[Issue #4](https://github.com/changhe577-svg/paper-os/issues/4)**: 4 end-to-end stage handoff gaps (`embed-svg`, `--export-dims`, Markdown→template assembly rules, `word-count` quota gate) + 4 scope & consistency refinements.
+- **[Issue #7](https://github.com/changhe577-svg/paper-os/issues/7)**: Comprehensive deep audit (**7 P0 + 30 P1 + P2 hardening**) — universal `--out` input-overwrite protection, Zip Bomb limits, SVG script/external-image sanitization, `.xlsx` 1904/`t="n"` dates, missing-sheet/hidden-sheet/merged-cell/formula handling, scale duplicate/out-of-range blocking, SPSS unbiased skewness, zero-leak PII isolation, `scatter`/`line` `clipPath` & gap breaks, expanded repo validator & SHA-pinned 6-node CI (incl. Python 3.13).
 
-Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **49+ automated regression tests**, **Linux / Windows / macOS × Python 3.10–3.12 CI**, and verbatim reproducible showcase commands.
+Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **65 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase regeneration (`scripts/generate_showcase.py`).
 
 ---
 
@@ -191,16 +206,25 @@ Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **49+ automated regressio
 
 Long paper workflows often collapse once context snowballs past 80k–150k tokens. `paper-os` enforces a 4-layer anti-bloat design:
 
-1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-os/SKILL.md) stays **≤ 120 lines** (68 lines, 6.7 KB); each stage reference (`01..06`) stays **≤ 160 lines** (5.0–8.8 KB) and loads **mutually exclusively**. Measured single-stage static prompt load is **11.7–15.5 KB (~2.5k–5.3k estimated tokens)**, targeting **4k–12k tokens/turn** including `state.json` (with `key_stats` & `target_words`) and single-chapter working context (varies by tokenizer and chapter length).
-2. **External State Machine (`paper_workspace/state.json`)**: Under 1.5 KB; records stage, RQs, chapter status, and unresolved placeholders so you can `/compact` or open a fresh session at any stage boundary without carrying prior chat bloat.
+1. **Hard Static Caps (CI-gated)**: Main router [SKILL.md](./skills/paper-os/SKILL.md) stays **≤ 120 lines** (68 lines, 6.7 KB); each stage reference (`01..06`) stays **≤ 160 lines** (5.0–8.8 KB) and loads **mutually exclusively**.
+2. **External State Machine (`paper_workspace/state.json`)**: Under 1.5 KB; records stage, RQs, `key_stats`, `target_words`, chapter status, and unresolved placeholders so you can `/compact` or open a fresh session at any stage boundary without carrying prior chat bloat.
 3. **Chapter-Sliced Drafting & Isolated Review**: Drafts load only the current chapter outline, a 200-word handoff summary from the prior chapter, and chapter-local citations; blind review and de-AI run in clean contexts.
 4. **Compact-First Local Scripts**: Heavy CSV/XLSX math, citation API lookups, SVG figure rendering, and OOXML inspection execute locally in Python, printing concise summaries (≤ 40 lines) while writing full JSON/SVG outputs via `--out`.
+
+### Measured Static Prompt Size & Design Target
+
+| Load Unit | Measured Lines / Cap | Measured UTF-8 Size | Measured Chars | Est. Token Range | Loading Policy |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `SKILL.md` (Router) | 68 / 120 | 6.7 KB | 3,896 | ~1.5k–2.3k | Always loaded |
+| `references/01`–`06` (Single Stage) | 51–130 / 160 | 5.0–8.8 KB | 2,254–6,238 | ~1.1k–3.0k | **Mutually exclusive (1 per stage)** |
+| **Static Prompt Total / Stage** | **119–198** | **11.7–15.5 KB** | **6,150–10,134** | **~2.5k–5.3k** | Measured static base |
+| `state.json` + Script Summary + Single Chapter | — | ~4–12 KB | — | ~1.8k–7.0k | Dynamic working budget (design target: **4k–12k tokens/turn**) |
 
 ---
 
 ## Four Zero-Dependency Scripts
 
-All tools require **Python ≥ 3.10 standard library only** (no `python-docx`, `pandas`, `matplotlib`, or `requests` required; CI-verified across Linux, Windows, macOS and Python 3.10–3.12). **I/O & Network Scope**: scripts **never modify input files** (outputs are written only to explicit `--out` paths); network access is limited to read-only queries against public Crossref / OpenAlex APIs in `verify_refs.py` (no personal email is sent by default; pass your own `--mailto` or `PAPER_OS_MAILTO` for polite-pool priority).
+All tools require **Python ≥ 3.10 standard library only** (no `python-docx`, `pandas`, `matplotlib`, or `requests` required; CI-verified across Ubuntu Python 3.10–3.13 + Windows 3.12 + macOS 3.12). **I/O & Network Scope**: scripts **never modify input files** (all `--out` / `--export-dims` targets reject resolved-path input overwrites and support `--no-clobber`); network access is limited to read-only queries against public Crossref / OpenAlex APIs in `verify_refs.py` (no personal email is sent by default; custom non-official `--api-base` blocks sending `api_key` unless explicitly permitted).
 
 ```bash
 # 1. Verify DOIs (Crossref), exact-title lookup (search-title), CNKI/Zotero .bib/.ris field audit (import-bib; completeness only), and .docx citation checks
@@ -208,7 +232,7 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 python skills/paper-os/scripts/verify_refs.py import-bib references.ris --style gbt7714 --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. Profile CSV/TSV/XLSX with Cronbach's alpha (-Q3 reverse-scoring) & --export-dims CSV for direct plotting
+# 2. Profile CSV/TSV/XLSX with Cronbach's alpha (-Q3 reverse-scoring) & --export-dims CSV (retaining outcome vars) for direct plotting
 python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "Satisfaction=Q1,Q2,-Q3" --export-dims paper_workspace/03_figures/dims.csv --out paper_workspace/data_profile.json
 
 # 3. Render publication-ready vector SVG figures (bar / strip / line / scatter / heatmap) with explicit sample-basis annotations
@@ -216,7 +240,7 @@ python skills/paper-os/scripts/render_chart.py bar     survey.xlsx --x group --y
 python skills/paper-os/scripts/render_chart.py scatter paper_workspace/03_figures/dims.csv --x Quality --y Satisfaction --out paper_workspace/03_figures/fig2_scatter.svg
 python skills/paper-os/scripts/render_chart.py heatmap survey.xlsx --cols Q1,Q2,Q3,Q4 --out paper_workspace/03_figures/fig3_corr.svg
 
-# 4. Embed SVG into .docx (svgBlip + PNG fallback), enforce word-count quota (±20%), and run dual verification
+# 4. Embed sanitized SVG into .docx (svgBlip + PNG fallback), enforce word-count quota (±20%), and run dual verification
 python skills/paper-os/scripts/docx_audit.py embed-svg thesis.docx paper_workspace/03_figures/fig1_bar.svg --replace-marker "【插图：图1】" --caption "Fig 1 Comparison" --out thesis_with_fig.docx
 python skills/paper-os/scripts/docx_audit.py word-count paper_workspace/state.json --sync-state
 python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allow-placeholder XXX
@@ -226,17 +250,46 @@ python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.doc
 
 ## Quick Install
 
+### Option 1: Agent Skills CLI (Recommended)
 ```bash
-# Option 1: Agent Skills CLI (recommended)
 npx skills add changhe577-svg/paper-os
-
-# Option 2: Claude Code Plugin Marketplace
-# /plugin marketplace add changhe577-svg/paper-os
-# /plugin install paper-os@paper-os
 ```
 
-- **Windows / macOS / Linux safe scripts** (dry-run by default): `.\scripts\install.ps1 -Target antigravity -Apply` or `bash ./scripts/install.sh --target=claude --apply`.
-- **Web Chat paste-ready edition** (no CLI needed): copy [dist/prompt-lite.md](./dist/prompt-lite.md).
+### Option 2: Claude Code Plugin Marketplace
+```text
+/plugin marketplace add changhe577-svg/paper-os
+/plugin install paper-os@paper-os
+```
+
+### Option 3: Ask Your AI Agent Directly
+```text
+Please install this Agent Skill for me: https://github.com/changhe577-svg/paper-os
+```
+
+### Option 4: Cross-Platform Safe Installer Scripts (Dry-Run by Default)
+<details>
+<summary><strong>Windows PowerShell / macOS & Linux Bash commands</strong></summary>
+
+```powershell
+# Windows (PowerShell; default target: claude; prunes backups beyond -KeepBackups 5; excludes __pycache__)
+git clone https://github.com/changhe577-svg/paper-os.git
+cd paper-os
+.\scripts\install.ps1 -Target claude
+.\scripts\install.ps1 -Target antigravity -Apply
+```
+
+```bash
+# macOS / Linux (Bash; default target: claude; supports --target claude and --target=claude)
+git clone https://github.com/changhe577-svg/paper-os.git
+cd paper-os
+bash ./scripts/install.sh --target claude
+bash ./scripts/install.sh --target claude --apply
+```
+
+</details>
+
+### Option 5: Web Chat Zero-Install Edition
+Paste [dist/prompt-lite.md](./dist/prompt-lite.md) directly into ChatGPT / Claude / DeepSeek / Kimi web chat.
 
 ---
 
@@ -258,11 +311,46 @@ python skills/paper-os/scripts/render_chart.py bar examples/data/survey_demo.csv
 
 # 4. Verify a real DOI via Crossref (or run the offline .docx verification guardrail below)
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
-# Expected: prints verified Nature AlphaFold citation with exit code 0
+# Expected: prints verified Nature AlphaFold citation (Jumper, J., ...) with exit code 0
 # (Offline alternative: python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx)
 ```
 
 ---
+
+## Repository Structure
+
+```text
+.
+├── README.md / README.en.md                         # Bilingual homepages (feature-equivalent)
+├── CHANGELOG.md                                     # Release history
+├── CONTRIBUTING.md | SECURITY.md                    # Contribution guide & security policy
+├── LICENSE                                          # MIT License
+├── .claude-plugin/ | .codex-plugin/ | .cursor-plugin/
+├── .github/workflows/validate.yml                   # 6-node CI (Ubuntu 3.10–3.13 + Win/macOS 3.12, SHA-pinned)
+├── assets/                                          # Optimized hero/workflow banners & community QR
+├── dist/prompt-lite.md                              # Single-file web chat paste edition
+├── examples/
+│   ├── end-to-end-walkthrough.md                    # Full Stage 1–6 walkthrough using real repo demo files
+│   ├── data/                                        # Synthetic demo CSV / XLSX / DOCX datasets
+│   └── figures/                                     # 5 SVG charts + 4 Apple-style terminal cards + de-AI card
+├── scripts/
+│   ├── install.ps1 | install.sh                     # Cross-platform safe installers (aligned defaults & pruning)
+│   ├── generate_showcase.py                         # One-command generator for all 5 charts & 4 terminal cards
+│   └── validate_repo.py                             # Full repo gate (budget, anchors, manifests, tests, PII)
+├── tests/                                           # 65 stdlib-only regression tests across 5 suites
+└── skills/paper-os/
+    ├── SKILL.md                                     # Minimal router protocol (≤ 120 lines)
+    ├── references/01..06-*.md                       # 6 mutually exclusive stage guides (each ≤ 160 lines)
+    └── scripts/                                     # 4 stdlib-only Python (>=3.10) tools
+```
+
+---
+
+## Scope, Ethics, Acknowledgements & License
+
+This skill supports structured research planning, statistical visualization hygiene, template-safe `.docx` editing, and scholarly clarity. It strictly forbids fabricating data or references, does not guarantee bypassing third-party detectors, and must never be used to evade institutional AI disclosure policies.
+
+All documentation, demo data, and code in this repository are original MIT-licensed implementations inspired by open-source community practices including `Imbad0202/academic-research-skills`, `Yuan1z0825/nature-skills`, `K-Dense-AI/claude-scientific-writer`, `Adkid-Zephyr/anti-defensive-writing-Skill`, `Haojae/scipilot-figure-skill`, `zLanqing/codex-claude-academic-skills`, `blader/humanizer`, `op7418/Humanizer-zh`, `AIScientists-Dev/academic-humanizer`, and `hardikpandya/stop-slop`.
 
 ## Contact & Community
 
@@ -274,9 +362,5 @@ Questions, bug reports, university/journal template requests, or workflow ideas 
 <p align="center">
   <img src="./assets/qq-group-qr.jpg" alt="paper-os QQ Community Group QR Code (1139023102)" width="240">
 </p>
-
-## Scope, Ethics & License
-
-This skill supports structured research planning, statistical visualization hygiene, template-safe `.docx` editing, and scholarly clarity. It strictly forbids fabricating data or references, does not guarantee bypassing third-party detectors, and must never be used to evade institutional AI disclosure policies.
 
 Released under the [MIT License](./LICENSE).

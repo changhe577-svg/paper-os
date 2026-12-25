@@ -556,6 +556,211 @@ class TestProfileData(unittest.TestCase):
         self.assertIn(f"r = {expected_r:.3f}", svg_txt)
         self.assertIn("口径", r_chart.stdout)
 
+    # --- Issue #7 (已打回B + P0-1/3/4/5/6/7 + P1 + P2): 全量回归测试 ---
+    def test_issue7_export_dims_keeps_outcome_var_and_overwrite_guard(self) -> None:
+        rows = ["序号,分组,Q1,Q2,Q3,复购意愿"]
+        for i in range(1, 21):
+            v = (i % 5) + 1
+            rows.append(f"{i},{'A' if i % 2 else 'B'},{v},{v},{6 - v},{round(1.5 + 0.7 * v, 2)}")
+        src = self.tmp_dir / "with_outcome.csv"
+        src.write_text("\n".join(rows), encoding="utf-8")
+        src_bytes = src.read_bytes()
+
+        # P0-1: --out 与 --export-dims 均不可覆写源文件
+        self.assertNotEqual(run_cli(str(src), "--out", str(src)).returncode, 0)
+        self.assertNotEqual(run_cli(str(src), "--scale", "体验=Q1,Q2,-Q3", "--export-dims", str(src)).returncode, 0)
+        self.assertEqual(src.read_bytes(), src_bytes)
+
+        # 已打回 B: --export-dims 必须保留非维度数值结果列（复购意愿）供画维度分×结果变量散点
+        dims_csv = self.tmp_dir / "dims_with_outcome.csv"
+        r = run_cli(str(src), "--group", "分组", "--scale", "体验=Q1,Q2,-Q3", "--export-dims", str(dims_csv), "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        header_line = dims_csv.read_text(encoding="utf-8-sig").splitlines()[0]
+        self.assertIn("复购意愿", header_line)
+        self.assertIn("体验", header_line)
+
+    def test_issue7_xlsx_dates_1904_missing_sheet_formula_merge_hidden_and_zip_bomb(self) -> None:
+        # 1) P0-3 + P1: xlsx t="n" 日期、1904 日期系统、隐藏首表跳过、合并单元格警告、无缓存公式警告
+        xlsx_rich = self.tmp_dir / "rich.xlsx"
+        styles_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs>'
+            "</styleSheet>"
+        )
+        wb_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<workbookPr date1904="1"/>'
+            '<sheets>'
+            '<sheet name="HiddenMeta" sheetId="1" state="hidden" r:id="rId1"/>'
+            '<sheet name="MainData" sheetId="2" r:id="rId2"/>'
+            "</sheets></workbook>"
+        )
+        rels_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+            "</Relationships>"
+        )
+        sh1_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>隐藏列</t></is></c></row>'
+            '<row r="2"><c r="A2"><v>999</v></c></row></sheetData></worksheet>'
+        )
+        # 1904 系统下序列号 44560 = 1904-01-01 + 44560 天 = 2025-12-31
+        sh2_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<sheetData>"
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>日期</t></is></c><c r="B1" t="inlineStr"><is><t>分组</t></is></c><c r="C1" t="inlineStr"><is><t>指标</t></is></c><c r="D1" t="inlineStr"><is><t>公式列</t></is></c></row>'
+            '<row r="2"><c r="A2" t="n" s="1"><v>44560</v></c><c r="B2" t="inlineStr"><is><t>甲</t></is></c><c r="C2"><v>10</v></c><c r="D2"><f>C2*2</f></c></row>'
+            '<row r="3"><c r="A3" t="n" s="1"><v>44561</v></c><c r="B3" t="inlineStr"><is><t></t></is></c><c r="C3"><v>20</v></c><c r="D3"><f>C3*2</f></c></row>'
+            '<row r="4"><c r="A4" t="n" s="1"><v>44562</v></c><c r="B4" t="inlineStr"><is><t>乙</t></is></c><c r="C4"><v>30</v></c><c r="D4"><f>C4*2</f></c></row>'
+            "</sheetData>"
+            '<mergeCells count="1"><mergeCell ref="B2:B3"/></mergeCells>'
+            "</worksheet>"
+        )
+        with zipfile.ZipFile(xlsx_rich, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("xl/workbook.xml", wb_xml)
+            zf.writestr("xl/_rels/workbook.xml.rels", rels_xml)
+            zf.writestr("xl/styles.xml", styles_xml)
+            zf.writestr("xl/worksheets/sheet1.xml", sh1_xml)
+            zf.writestr("xl/worksheets/sheet2.xml", sh2_xml)
+
+        r = run_cli(str(xlsx_rich), "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        d = json.loads(r.stdout)
+        self.assertEqual(d["sheet"], "MainData")
+        col_types = {c["name"]: c["type"] for c in d["columns"]}
+        self.assertEqual(col_types["日期"], "date_like")
+        joined_w = " ".join(d["warnings"])
+        self.assertIn("隐藏", joined_w)
+        self.assertIn("合并单元格", joined_w)
+        self.assertIn("公式", joined_w)
+
+        # 2) P0-4: 缺失指定 sheet XML 必须报错，绝不拿 sheet2 冒充 sheet1
+        xlsx_missing_sheet = self.tmp_dir / "missing_sheet1.xlsx"
+        with zipfile.ZipFile(xlsx_missing_sheet, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("xl/workbook.xml", wb_xml.replace('state="hidden" ', ""))
+            zf.writestr("xl/_rels/workbook.xml.rels", rels_xml)
+            zf.writestr("xl/worksheets/sheet2.xml", sh2_xml)
+        r_ms = run_cli(str(xlsx_missing_sheet))
+        self.assertNotEqual(r_ms.returncode, 0)
+        self.assertIn("缺失", r_ms.stderr)
+
+        # 3) P1 安全: xlsx Zip Bomb 必须拦截
+        bomb = self.tmp_dir / "bomb.xlsx"
+        with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("xl/workbook.xml", wb_xml)
+            zf.writestr("xl/blob.xml", b"0" * (60 * 1024 * 1024))
+        r_bomb = run_cli(str(bomb))
+        self.assertNotEqual(r_bomb.returncode, 0)
+        self.assertIn("安全拦截", r_bomb.stderr)
+
+    def test_issue7_scale_guards_out_of_range_dup_text_const_comma_and_name_collision(self) -> None:
+        rows = ['序号,Q1,Q2,Q3,文本列,常量题,"A,B"']
+        base = [1, 2, 2, 3, 3, 4, 4, 5, 5, 2, 3, 4]
+        for i, v in enumerate(base, 1):
+            q3 = 99 if i == 1 else (6 - v)  # 越界值 99
+            rows.append(f"{i},{v},{v},{q3},备注{i},3,{v}")
+        p = self.tmp_dir / "scale_guards.csv"
+        p.write_text("\n".join(rows), encoding="utf-8")
+
+        # P0-5: 重复题项 D=Q1,Q1 报错
+        self.assertNotEqual(run_cli(str(p), "--scale", "D=Q1,Q1").returncode, 0)
+        # P1: 空 scale / 文本列 / 维度重名 / 维度撞列名 全部报错
+        self.assertNotEqual(run_cli(str(p), "--scale", "").returncode, 0)
+        self.assertNotEqual(run_cli(str(p), "--scale", "D=Q1,文本列").returncode, 0)
+        self.assertNotEqual(run_cli(str(p), "--scale", "D=Q1,Q2", "--scale", "D=Q2,Q3").returncode, 0)
+        self.assertNotEqual(run_cli(str(p), "--scale", "Q1=Q2,Q3").returncode, 0)
+
+        # P0-6: 量表越界 99 + --scale-range 1-5 必须拦截剔除并告警，维度分绝不为负
+        r_oor = run_cli(str(p), "--scale", "体验=Q1,Q2,-Q3", "--scale-range", "1-5", "--json")
+        self.assertEqual(r_oor.returncode, 0, r_oor.stdout + r_oor.stderr)
+        d_oor = json.loads(r_oor.stdout)
+        sc = d_oor["reliability"]["scales"][0]
+        self.assertEqual(sc["out_of_range_counts"].get("Q3"), 1)
+        self.assertGreaterEqual(sc["composite_stats"]["min"], 1.0)
+        self.assertTrue(any("越界" in w for w in d_oor["warnings"]))
+
+        # P1 常量题 CITC 告警 + P2 含逗号列名通过引号/转义引用
+        r_const = run_cli(str(p), "--scale", '含逗号维度=Q1,"A,B",常量题', "--json")
+        self.assertEqual(r_const.returncode, 0, r_const.stdout + r_const.stderr)
+        dc = json.loads(r_const.stdout)
+        self.assertTrue(any("零方差常量题" in w for w in dc["warnings"]))
+
+    def test_issue7_euro_decimal_currency_percent_dirty_skew_privacy_dates_overflow_and_wide_rows(self) -> None:
+        # 1) P0-7: 分号分隔欧式小数 1,5 必须解析为 1.5 而非 15
+        euro = self.tmp_dir / "euro.csv"
+        euro.write_text("组;值\nA;1,5\nA;2,5\nB;3,5\nB;4,5\n", encoding="utf-8")
+        r_eu = run_cli(str(euro), "--json")
+        self.assertEqual(r_eu.returncode, 0, r_eu.stdout + r_eu.stderr)
+        d_eu = json.loads(r_eu.stdout)
+        val_col = next(c for c in d_eu["columns"] if c["name"] == "值")
+        self.assertAlmostEqual(val_col["stats"]["mean"], 3.0, places=3)
+
+        # 2) P1: 货币列判 numeric + 百分号与纯小数混排预警 + ≤10% 脏值不静默且真实 n_valid + 中文缺失词 + 超宽行 + 隐私隔离 + SPSS 偏度 + 非法日期 + 1e308 防溢出
+        rows = [
+            "姓名,邮箱,微信号,手机号,金额,比例混排,脏数值,偏度列,坏日期,中文缺失,极值列",
+            "张三,a@example.com,wx_001,13800138001,¥120.5,50%,10,1,2025-13-45,暂无,1e308",
+            "李四,b@example.com,wx_002,13800138002,¥130.0,0.6,20,1,2025-02-30,未填,1e308",
+            "王五,c@example.com,wx_003,13800138003,¥140.0,45%,30,1,2025-99-99,无,1e308",
+            "赵六,d@example.com,wx_004,13800138004,¥150.0,0.7,40,1,2025-13-45,10,1e308",
+            "孙七,e@example.com,wx_005,13800138005,¥160.0,55%,50,1,2025-02-30,20,1e308",
+            "周八,f@example.com,wx_006,13800138006,¥170.0,0.8,60,1,2025-13-45,30,1e308",
+            "吴九,g@example.com,wx_007,13800138007,¥180.0,60%,70,1,2025-02-30,40,1e308",
+            "郑十,h@example.com,wx_008,13800138008,¥190.0,0.9,80,1,2025-13-45,50,1e308",
+            "钱一,i@example.com,wx_009,13800138009,¥200.0,65%,90,1,2025-02-30,60,1e308",
+            "陈二,j@example.com,wx_010,13800138010,¥210.0,0.5,BAD_TXT,100,2025-13-45,70,2e308,EXTRA_CELL",
+        ]
+        p = self.tmp_dir / "complex.csv"
+        p.write_text("\n".join(rows), encoding="utf-8")
+        r = run_cli(str(p), "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        raw_out = r.stdout
+        d = json.loads(raw_out)
+        cols = {c["name"]: c for c in d["columns"]}
+
+        # 隐私原值（姓名/邮箱/微信号/手机号）绝不泄露进 JSON，手机号不算均值
+        for secret in ("张三", "a@example.com", "wx_001", "13800138001"):
+            self.assertNotIn(secret, raw_out, f"隐私原值泄露进 JSON: {secret}")
+        for pcol in ("姓名", "邮箱", "微信号", "手机号"):
+            self.assertEqual(cols[pcol]["type"], "metadata")
+            self.assertEqual(cols[pcol]["meta_role"], "ip_privacy")
+
+        # 货币列判 numeric
+        self.assertEqual(cols["金额"]["type"], "numeric")
+        self.assertAlmostEqual(cols["金额"]["stats"]["mean"], 165.05, places=2)
+
+        # 百分号与纯数值混排告警
+        self.assertTrue(cols["比例混排"].get("mixed_percent_plain"))
+        self.assertTrue(any("百分号混排" in w for w in d["warnings"]))
+
+        # ≤10% 脏值不静默且 n_valid 为真实数值条数 9（非 10）
+        self.assertEqual(cols["脏数值"]["n_valid"], 9)
+        self.assertEqual(cols["脏数值"]["n_invalid_numeric"], 1)
+        self.assertTrue(any("脏值" in w for w in d["warnings"]))
+
+        # SPSS 标准偏度 G1（9 个 1 + 1 个 100 -> 精确为 3.162，不再低估为 2.277）
+        self.assertAlmostEqual(cols["偏度列"]["stats"]["skewness"], 3.162, places=2)
+
+        # 非法日期 2025-13-45 绝不判 date_like
+        self.assertNotEqual(cols["坏日期"]["type"], "date_like")
+
+        # 中文缺失词（暂无/未填/无）正确识别为缺失
+        self.assertEqual(cols["中文缺失"]["missing_count"], 3)
+        self.assertEqual(cols["中文缺失"]["type"], "numeric")
+
+        # 超宽行告警
+        self.assertTrue(any("超出表头列数" in w for w in d["warnings"]))
+
+        # 1e308 极值列不崩溃
+        self.assertEqual(cols["极值列"]["type"], "numeric")
+
 
 if __name__ == "__main__":
     unittest.main()

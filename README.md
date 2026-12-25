@@ -14,7 +14,7 @@
   <strong>简体中文</strong> · <a href="./README.en.md">English</a> &nbsp;|&nbsp;
   <a href="#中文毕业论文踩坑--paper-os-如何拦截">中文专属差异</a> ·
   <a href="#产出示例">产出示例</a> ·
-  <a href="#真实试跑匿名化与四轮对抗审计">真实试跑与审计</a> ·
+  <a href="#真实试跑匿名化与五轮对抗审计">真实试跑与审计</a> ·
   <a href="#快速安装">快速安装</a> ·
   <a href="#3-分钟跑通演示">3 分钟演示</a> ·
   <a href="#四个零依赖脚本">零依赖脚本</a> ·
@@ -81,7 +81,7 @@
 
 > **0→1 全流程模拟跑实绩**：在一篇完整的模拟本科论文（150 份模拟问卷、6 阶段全链路实跑）中，注入的秒填与直线作答被全部检出，反向计分题信度准确还原，Stage 5 学术去 AI 改写将风险分由 **`20.0` 降至 `2.0`**，终稿结构/数字双验收与引用审计全部 **PASS**（详见 [端到端全链路样例](./examples/end-to-end-walkthrough.md) 与 [模拟数据集说明](./examples/data/README.md)）。
 >
-> 以下展示的 5 张科研图与 4 张终端演示卡均由本仓库 [examples/data/](./examples/data/README.md) 提供的**模拟演示数据（Synthetic Demo Data）**运行零依赖脚本真实生成，**绝非真实论文数据**；任一命令均可克隆后直接复制 100% 复现。
+> 以下展示的 5 张科研图与 4 张终端演示卡均由本仓库 [examples/data/](./examples/data/README.md) 提供的**模拟演示数据（Synthetic Demo Data）**运行零依赖脚本真实生成，**绝非真实论文数据**；任一命令均可克隆后直接复制，或一键运行 `python scripts/generate_showcase.py` 100% 复现。
 
 ### 1. 零依赖出版级科研图表画廊（`render_chart.py`，纯标准库 SVG）
 
@@ -190,7 +190,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 
 ---
 
-## 真实试跑（匿名化）与四轮对抗审计
+## 真实试跑（匿名化）与五轮对抗审计
 
 ### 1. 真实论文试跑记录（匿名化处理）
 
@@ -201,18 +201,19 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 - **敢说短板、不盲目吹捧**：给出 FINER 可行性实评 **`17 / 25`**，直言新颖性与可行性扣分最重，并明确提示“**题能写，成败在有效样本量而非文笔润色**”。
 - **文献核验实测**：SERVQUAL（1985）与 E-S-QUAL（2005）两篇经典理论底座通过 Crossref 真实核验并自动生成规范 GB/T 7714 条目；故意喂入的错误 DOI 被脚本即刻拦截报 `NOT_FOUND`（`[待核验]`）。
 
-### 2. 我们如何验证自己（四轮公开对抗审计）
+### 2. 我们如何验证自己（五轮公开对抗审计）
 
-好工具不是靠口号吹出来的，而是被真实试跑和挑刺打磨出来的。本仓库经历了 **四轮独立对抗审计**，全部问题、TDD 复现测试、修复 commit 与复测结果均公开留痕，随时可查：
+好工具不是靠口号吹出来的，而是被真实试跑和挑刺打磨出来的。本仓库经历了 **五轮独立对抗审计**，全部问题、TDD 复现测试、修复 commit 与复测结果均公开留痕，随时可查：
 
 | 审计轮次 | 公开记录 | 暴露并解决的核心问题 |
 | :---: | :--- | :--- |
 | **Round 1** | [Issue #1](https://github.com/changhe577-svg/paper-os/issues/1) | 两轮模拟试跑揪出 **25 条缺陷（含 4 条 P0）**：`.xlsx` 损坏拦截、OpenAlex 429 降级重排、副标题与国标外文缩写、残留占位符硬阻断、问卷星元数据与质量体检、APA 引用审计等，**25/25 复测勾销** |
-| **Round 2** | [Issue #2](https://github.com/changhe577-svg/paper-os/issues/2) | 第三轮全仓审计 **8 条边角误伤与口径问题**：匿名化 `XXX` 不误伤、移除作者默认 `mailto`、声明 Python ≥ 3.10 与 5 节点 CI 矩阵、静态 Token 实测化、反向计分 `-Q3` 与补齐 `render_chart.py`，**8/8 复测通过** |
+| **Round 2** | [Issue #2](https://github.com/changhe577-svg/paper-os/issues/2) | 第三轮全仓审计 **8 条边角误伤与口径问题**：匿名化 `XXX` 不误伤、移除作者默认 `mailto`、声明 Python ≥ 3.10 与跨平台 CI 矩阵、静态 Token 实测化、反向计分 `-Q3` 与补齐 `render_chart.py`，**8/8 复测通过** |
 | **Round 3** | [Issue #3](https://github.com/changhe577-svg/paper-os/issues/3) | 补齐可复现模拟数据集、5 种科研 SVG 画廊、真实终端产出卡片、3 分钟演示路径与仓库门面发布 |
 | **Round 4** | [Issue #4](https://github.com/changhe577-svg/paper-os/issues/4) | 0→1 完整本科论文模拟跑暴露 **4 个阶段衔接缺口 + 4 项细节**：`embed-svg` 矢量直入 Word、`--export-dims` 维度分直连绘图、草稿组装防重复表题规范、`word-count` 字数门禁与口径一致性标注 |
+| **Round 5** | [Issue #7](https://github.com/changhe577-svg/paper-os/issues/7) | 一次性全量深挖 **P0 × 7 + P1 × 30 + P2 批量加固**：四脚本统一 `--out` 覆写输入保护、Zip Bomb 上限、SVG `<script>`/外部引用清洗、`.xlsx` 1904/`t="n"` 日期/缺失表/隐藏表/公式/合并单元格、量表越界与重项拦截、SPSS 偏度、隐私列零泄露、`scatter`/`line` `clipPath` 与缺口断开、全量门禁与 6 节点 CI（含 Python 3.13 + Action SHA 固定） |
 
-> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **49 项自动化单元测试** + **Linux / Windows / macOS × Python 3.10–3.12 跨平台 CI 矩阵** + **所有展示图命令可复制复现**。
+> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **65 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图可通过 `scripts/generate_showcase.py` 一键复现**。
 
 ---
 
@@ -240,7 +241,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 
 ## 四个零依赖脚本
 
-全部脚本仅依赖 **Python ≥ 3.10 标准库**（无需安装 `python-docx`、`pandas`、`matplotlib`、`requests` 即可开箱运行，CI 在 Linux/Windows/macOS 与 Python 3.10–3.12 矩阵持续验证）。**安全与读写边界**：所有脚本**绝不修改任何输入文件**（仅在显式指定 `--out` 时写出分析 JSON 或 SVG 图表）；联网仅限 `verify_refs.py` 的 `check-doi` / `search-title` 对 Crossref / OpenAlex 公开学术 API 做只读查询（默认不发送任何个人邮箱，建议自填 `--mailto 你的邮箱` 或设环境变量 `PAPER_OS_MAILTO` 进入礼貌池），其余全部子命令与脚本 100% 离线运行：
+全部脚本仅依赖 **Python ≥ 3.10 标准库**（无需安装 `python-docx`、`pandas`、`matplotlib`、`requests` 即可开箱运行，CI 在 Ubuntu Python 3.10–3.13 + Windows 3.12 + macOS 3.12 六节点矩阵持续验证）。**安全与读写边界**：所有脚本**绝不修改任何输入文件**（全线 `--out` / `--export-dims` 强制拒绝同路径覆写输入，另支持 `--no-clobber` 防误覆写已有文件）；联网仅限 `verify_refs.py` 的 `check-doi` / `search-title` 对 Crossref / OpenAlex 公开学术 API 做只读查询（默认不发送任何个人邮箱，建议自填 `--mailto 你的邮箱` 或设环境变量 `PAPER_OS_MAILTO` 进入礼貌池），其余全部子命令与脚本 100% 离线运行：
 
 ```bash
 # 1. 文献真伪核验（search-title 仅适用精确题名反查 DOI；import-bib 仅审字段完整性、不核验中文文献真伪）
@@ -291,19 +292,19 @@ npx skills add changhe577-svg/paper-os
 <summary><strong>展开查看 Windows / macOS / Linux 脚本命令</strong></summary>
 
 ```powershell
-# Windows (PowerShell)
+# Windows (PowerShell；默认目标 claude，支持 claude | antigravity | codex | cursor | all，自动保留最近 5 份备份并排除 __pycache__)
 git clone https://github.com/changhe577-svg/paper-os.git
 cd paper-os
-.\scripts\install.ps1 -Target antigravity          # 安全只读预览
-.\scripts\install.ps1 -Target antigravity -Apply   # 确认安装（antigravity | claude | codex | cursor | all）
+.\scripts\install.ps1 -Target claude               # 安全只读预览
+.\scripts\install.ps1 -Target antigravity -Apply   # 确认安装（可加 -KeepBackups 5）
 ```
 
 ```bash
-# macOS / Linux (Bash)
+# macOS / Linux (Bash；默认目标 claude，同时支持 --target claude 与 --target=claude)
 git clone https://github.com/changhe577-svg/paper-os.git
 cd paper-os
-bash ./scripts/install.sh --target=claude          # 安全只读预览
-bash ./scripts/install.sh --target=claude --apply  # 确认安装
+bash ./scripts/install.sh --target claude          # 安全只读预览
+bash ./scripts/install.sh --target claude --apply  # 确认安装（可加 --keep-backups 5）
 ```
 
 </details>
@@ -345,23 +346,25 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ```text
 .
 ├── README.md                                        # 中文主页（本文件）
-├── README.en.md                                     # 英文主页
+├── README.en.md                                     # 英文主页（与中文版内容等价）
 ├── CHANGELOG.md                                     # 版本更新日志
+├── CONTRIBUTING.md | SECURITY.md                    # 贡献指南与安全披露政策
 ├── LICENSE                                          # MIT License
 ├── .claude-plugin/ | .codex-plugin/ | .cursor-plugin/
-├── .github/workflows/validate.yml                   # CI 跨平台（Linux/Win/macOS）+ Python 3.10–3.12 矩阵校验
+├── .github/workflows/validate.yml                   # CI 6 节点矩阵（Ubuntu 3.10–3.13 + Win/macOS 3.12，Action SHA 固定）
 ├── assets/
-│   ├── hero-banner.jpg                              # Google Flow 生成 16:9 仓库主视觉
-│   ├── workflow-showcase.jpg                        # Google Flow 生成 16:9 论文工艺视觉图
+│   ├── hero-banner.jpg                              # 16:9 仓库主视觉（已优化压缩）
+│   ├── workflow-showcase.jpg                        # 16:9 论文工艺视觉图（已优化压缩）
 │   └── qq-group-qr.jpg                              # Paper OS QQ 交流群二维码
 ├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
 ├── examples/
-│   ├── end-to-end-walkthrough.md                    # 0→1 完整实跑案例与脚本输出对照
+│   ├── end-to-end-walkthrough.md                    # Stage 1–6 全链路实跑样例与真实脚本输出
 │   ├── data/                                        # 可复现模拟演示数据（CSV / XLSX / DOCX）
 │   └── figures/                                     # 5 张科研矢量 SVG + 4 张苹果风终端演示卡 + 去 AI 味对比图
 ├── scripts/
-│   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本
-│   └── validate_repo.py                             # 全仓门禁校验（含低上下文行数上限硬检查）
+│   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本（自动修剪备份、排除 __pycache__）
+│   ├── generate_showcase.py                         # 一键复现 5 张科研图与 4 张苹果风终端演示卡
+│   └── validate_repo.py                             # 全仓门禁校验（预算、锚点、徽章、清单、测试数、隐私全检）
 ├── tests/
 │   ├── test_docx_audit.py                           # docx_audit.py + 图表编号 + 占位符分级 + stdlib 改写测试
 │   ├── test_profile_data.py                         # profile_data.py 编码/问卷质量/Cronbach α 反向计分测试
