@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="660" viewBox="0 0 960 660">
+  <title>Paper OS · 科研画图终端演示卡（render_chart.py）</title>
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-8%" width="108%" height="124%">
+      <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#000000" flood-opacity="0.045"/>
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="960" height="660" rx="28" fill="#f5f5f7"/>
+  <text x="56" y="66" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" letter-spacing="3" fill="#0066cc">科研画图 · RENDER CHART</text>
+  <text x="56" y="128" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="46" font-weight="700" letter-spacing="-0.5" fill="#1d1d1f">零依赖直出，</text>
+  <text x="56" y="186" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="46" font-weight="700" letter-spacing="-0.5" fill="#1d1d1f">出版级矢量图表。</text>
+  <text x="56" y="226" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="400" fill="#6e6e73">无需安装 matplotlib，直接读取 CSV/XLSX 输出 5 种科研 SVG，</text>
+  <text x="56" y="256" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="400" fill="#6e6e73">自动计算 OLS 回归、95% CI 与样本口径，并可一键嵌入 Word。</text>
+  <rect x="56" y="286" width="268" height="114" rx="18" fill="#ffffff" filter="url(#cardShadow)"/>
+  <text x="80" y="342" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#1d1d1f">5 种图型</text>
+  <text x="80" y="374" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="500" fill="#6e6e73">柱状 · 抖动 · 折线 · 散点 · 热力图</text>
+  <rect x="346" y="286" width="268" height="114" rx="18" fill="#ffffff" filter="url(#cardShadow)"/>
+  <text x="370" y="342" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#0066cc">r = 0.86</text>
+  <text x="370" y="374" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="500" fill="#6e6e73">OLS + 95% CI + p 值实算标注</text>
+  <rect x="636" y="286" width="268" height="114" rx="18" fill="#ffffff" filter="url(#cardShadow)"/>
+  <text x="660" y="342" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5" fill="#1d1d1f">SVG 矢量</text>
+  <text x="660" y="374" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="500" fill="#6e6e73">无损缩放 · embed-svg 直入 Word</text>
+  <rect x="56" y="422" width="848" height="176" rx="18" fill="#1d1d1f"/>
+  <circle cx="80" cy="446" r="5" fill="#ff5f56"/>
+  <circle cx="98" cy="446" r="5" fill="#ffbd2e"/>
+  <circle cx="116" cy="446" r="5" fill="#27c93f"/>
+  <text x="80" y="484" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" font-weight="600" fill="#64d2ff" xml:space="preserve">$ render_chart.py scatter survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --out fig4.svg</text>
+  <text x="80" y="513" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#30d158" xml:space="preserve">=== SVG 出版级科研图已生成: examples/figures/fig4_scatter_ols.svg (720x460, utf-8-sig) ===</text>
+  <text x="80" y="542" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#f5f5f7" xml:space="preserve">图型: scatter | 摘要: {'kind': 'scatter', 'points': 120, 'n_total': 120, 'sample_basis': …</text>
+  <text x="80" y="571" font-family="'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace" font-size="12.5" fill="#ffd60a" xml:space="preserve">[口径] pairwise_complete (120/120)（请确认与正文统计表汇报的样本口径一致）</text>
+  <text x="480" y="632" text-anchor="middle" font-family="'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" fill="#86868b">模拟数据演示 · 输出为脚本真实运行结果 · paper-os</text>
+</svg>

@@ -12,18 +12,18 @@
 
 <p>
   <strong>简体中文</strong> · <a href="./README.en.md">English</a> &nbsp;|&nbsp;
+  <a href="#中文毕业论文踩坑--paper-os-如何拦截">中文专属差异</a> ·
   <a href="#产出示例">产出示例</a> ·
+  <a href="#真实试跑匿名化与四轮对抗审计">真实试跑与审计</a> ·
   <a href="#快速安装">快速安装</a> ·
   <a href="#3-分钟跑通演示">3 分钟演示</a> ·
-  <a href="#六阶段全流程">六阶段全流程</a> ·
-  <a href="#四层防上下文膨胀设计">低上下文设计</a> ·
   <a href="#四个零依赖脚本">零依赖脚本</a> ·
   <a href="#交流与反馈">交流与反馈</a>
 </p>
 
 </div>
 
-> **一个入口打通中文/双语论文从 0 到 1 全流程的 Agent Skill**：把 **选题聚焦与真实文献核验（GB/T 7714 / APA 7）→ 反防御性论证大纲 → 数据剖析与零依赖出版级科研图表/三线表 → 分章撰写 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏 Word（`.docx`）模板终稿与答辩反制卡** 收束进一套 **极轻总控路由 + 外置状态机 + 4 个零依赖 Python（≥ 3.10）脚本** 的工程闭环。
+> **专为中文毕业论文的真实约束（GB/T 7714 国标、知网题录、问卷星数据、学校 Word 模板）而建的 0→1 一体化 Agent Skill，不是通用英文论文提示词的翻译。** 把 **选题聚焦与真实文献核验（GB/T 7714 / APA 7）→ 反防御性论证大纲 → 数据剖析与零依赖出版级科研图表/三线表 → 分章撰写与字数配额门禁 → 三视角模拟盲审与 18 类分层去 AI 味 → OOXML 零格式破坏 Word（`.docx`）模板组装/精修与答辩反制卡** 收束进一套 **极轻总控路由 + 外置状态机 + 4 个零依赖 Python（≥ 3.10）脚本** 的工程闭环。
 
 ---
 
@@ -37,7 +37,22 @@
 | **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` 68 行 + 单阶段互斥加载（实测静态指令共 11.7–15.5 KB，约 2.5k–5.3k Token）+ `state.json`（含 `key_stats` 与分章字数配额）跨窗续跑 + 脚本摘要回传，**设计目标将单轮有效工作上下文控制在 4k–12k Token** |
 | **AI 瞎编文献与数据** | 默写假 DOI、捏造“效率提升 42%”装具体 | **零造假铁律 + 脚本硬核验**：`verify_refs.py` 联网只读直查真实 DOI；`docx_audit.py` 自动拦截任何丢失或编造数字 |
 | **科研画图踩坑翻车** | 小样本画裸均值柱、饼图、双 Y 轴、中文成方框 `□□□` | **先剖析数据再直接出图**：`profile_data.py` 自动拦截错误图型与问卷质量问题，`render_chart.py` 零依赖直出出版级矢量 SVG（柱/抖动/折线/散点回归/相关热力图），另附 Nature / 中文核心 matplotlib 模板 |
-| **学校 Word 模板一改全乱** | 转 Markdown 再 Pandoc 覆写，毁坏封面、分节页码与页眉页脚 | **OOXML Run 级原地精修**（含无 `python-docx` 纯标准库兜底）+ 终稿结构/数字/图表引用全自动双验收 |
+| **学校 Word 模板一改全乱** | 转 Markdown 再 Pandoc 覆写，毁坏封面、分节页码与页眉页脚 | **OOXML Run 级原地精修**（含无 `python-docx` 纯标准库兜底）+ SVG 矢量直入 Word + 终稿结构/数字/图表引用全自动双验收 |
+
+### 中文毕业论文踩坑 → Paper OS 如何拦截
+
+区别于把英文论文提示词直译套壳的做法，以下高频崩溃点均已沉淀为可复现的本地脚本规则：
+
+| 中文毕业论文真实踩坑 | Paper OS 的自动化拦截与处理 |
+| :--- | :--- |
+| **外文参考文献不合 GB/T 7714** | `verify_refs.py` 自动合并 Crossref 主副标题、统一外文作者「姓 + 名首字母缩写」、无卷号保留期号 `2023(4)` |
+| **中文文献无 DOI、题录缺字段/重项** | `verify_refs.py import-bib` 离线解析知网 CNKI / NoteExpress / Zotero 导出的 `.bib`/`.ris`（支持 GB18030）并做缺字段与去重审计（显式声明仅查完整性，中文真伪须在知网原文核对） |
+| **问卷星导出表夹杂元数据与 IP 隐私** | `profile_data.py` 自动隔离序号/提交时间/所用时间/来源等元数据列，对 `来自IP` 等隐私列发出脱敏警告，并自动揪出秒填、直线作答与重复答卷 |
+| **Likert 文本量表与反向题算错信度** | 自动识别中英文文本 Likert 量表；`--scale "维度=Q1,Q2,-Q3"` / `Q3(R)` 自动反转计算 Cronbach's α / CITC，`--export-dims` 导出同口径维度分直连绘图 |
+| **小样本裸均值柱 / SVG 插不进 Word** | 小样本 `n < 10` 主动拦截裸柱改推抖动图；`render_chart.py` 零依赖出 5 种科研 SVG，`docx_audit.py embed-svg` 按 `svgBlip` + 合法 PNG 兜底一键嵌进 `.docx` |
+| **「以 XXX 公司为例」被当成未填占位符** | `docx_audit.py` 将中文常见匿名化 `XXX` 降级为温和提醒（可 `--allow-placeholder XXX` 静默），参考文献区豁免题名中的 `TODO`/`XXX`；但 `【待填】`/`[待核验]` 保持全篇硬阻断 |
+| **AI 润色偷改实验数字或动了封面/文献** | `docx_audit.py verify` 默认锁定封面/标题/参考文献/致谢段、排除图/表/引用编号噪声后做精准数字守恒校验，增改或丢失任一实测数字立即 FAIL |
+| **目标 8000 字实际只写了一半无人提醒** | `docx_audit.py word-count` 按 `state.json` 逐章配额与全篇目标核查有效字数，偏差超过 ±20% 立即预警阻断 |
 
 ---
 
@@ -64,7 +79,9 @@
 
 ## 产出示例
 
-> 以下全部图表与终端输出均由本仓库 [examples/data/](./examples/data/README.md) 提供的**模拟演示数据（Synthetic Demo Data）**运行零依赖脚本真实生成，**绝非真实论文数据**；任一命令均可在克隆仓库后直接复制 100% 复现。
+> **0→1 全流程模拟跑实绩**：在一篇完整的模拟本科论文（150 份模拟问卷、6 阶段全链路实跑）中，注入的秒填与直线作答被全部检出，反向计分题信度准确还原，Stage 5 学术去 AI 改写将风险分由 **`20.0` 降至 `2.0`**，终稿结构/数字双验收与引用审计全部 **PASS**（详见 [端到端全链路样例](./examples/end-to-end-walkthrough.md) 与 [模拟数据集说明](./examples/data/README.md)）。
+>
+> 以下展示的 5 张科研图与 4 张终端演示卡均由本仓库 [examples/data/](./examples/data/README.md) 提供的**模拟演示数据（Synthetic Demo Data）**运行零依赖脚本真实生成，**绝非真实论文数据**；任一命令均可克隆后直接复制 100% 复现。
 
 ### 1. 零依赖出版级科研图表画廊（`render_chart.py`，纯标准库 SVG）
 
@@ -120,25 +137,45 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 
 </details>
 
-### 2. 核心脚本真实终端产出演示
+### 2. 核心脚本真实终端产出演示（4 个零依赖脚本实跑）
 
-- **问卷剖析 + 反向题自动反转 Cronbach's α + 质量拦截**（`profile_data.py`）：
-  ```bash
-  python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
-  ```
-  <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py 真实终端输出（模拟数据演示）" width="100%">
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py 苹果风终端演示卡（模拟数据演示）" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py 苹果风终端演示卡" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py 苹果风终端演示卡（模拟数据演示）" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_render_chart.svg" alt="render_chart.py 苹果风终端演示卡（模拟数据演示）" width="100%">
+    </td>
+  </tr>
+</table>
 
-- **Crossref 真伪核验 + 假 DOI 自动标 `[待核验]` 阻断**（`verify_refs.py`）：
-  ```bash
-  python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
-  ```
-  <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py 真实终端输出" width="100%">
+<details>
+<summary><strong>展开复制上述 4 张终端演示卡的确切复现命令</strong></summary>
 
-- **`.docx` 双验收阻断页脚丢失 / 编造数值 / 残留 `【待填】`（同时不误伤匿名化 `XXX`）**（`docx_audit.py`）：
-  ```bash
-  python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
-  ```
-  <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py verify 真实终端阻断输出（模拟数据演示）" width="100%">
+```bash
+# ① 数据剖析：问卷星元数据排除 + 反向题自动反转 Cronbach's α + 秒填/直线作答拦截
+python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+
+# ② 文献核验：Crossref 真实 DOI 核验 GB/T 7714 + 假 DOI 自动拦截标 [待核验]（退出码 2）
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
+
+# ③ 终稿验收：硬阻断页脚/页码丢失、编造数值与残留【待填】，同时对匿名化 XXX 仅温和提醒（退出码 2）
+python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
+
+# ④ 科研画图：零依赖直出 OLS 散点回归矢量图并输出样本口径提示
+python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --out paper_workspace/demo_scatter.svg
+```
+
+</details>
 
 ### 3. 学术去 AI 味前后对比可视化（Stage 5）
 
@@ -150,6 +187,32 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 | :--- | :--- | :--- | :--- |
 | **段落行文** | 依据消费者感知价值理论，2025 年该品类退货率**并非**源于商品质量，**而是**冷链物流**作为生鲜履约的重要载体扮演着不可或缺的桥梁角色**。2025 年退货率从 8.4% 降至 5.1%，**此案例充分印证了数字化赋能的至关重要性，具有重要的现实意义**。 | 2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。 | 风险分 **`24.5 → 0.0`**（命中 5 类清零） |
 | **数据与格式** | 含 2025 / 8.4% / 5.1% 实测值与直接引语 | 全部实测数值原样守恒；直接引语自动跳过不误伤 | **数值守恒 OK · OOXML 结构零破坏** |
+
+---
+
+## 真实试跑（匿名化）与四轮对抗审计
+
+### 1. 真实论文试跑记录（匿名化处理）
+
+在一篇真实的电商方向问卷调查型本科毕业论文中，实测了 Paper OS 的 Stage 1 边界控制（以下已完全匿名化，不涉及具体题目、学校、样本回收数与日期）：
+
+- **不编数据、不硬凑**：题目已定则不强行生成候选题目；苏格拉底 4 问仅按已知事实填报，未知的 6 项关键信息（目标字数与截稿日、学校模板、问卷回收数、原始数据、问卷维度结构、中文文献底库）全部显式保留 `【待填】` 占位符，**零捏造**。
+- **先对齐数据再谈写作**：拟定 3 个研究问题（RQ）后主动给出硬警告——若实际问卷维度未能与 RQ 对齐，**必须调整 RQ 而非硬凑结论**。
+- **敢说短板、不盲目吹捧**：给出 FINER 可行性实评 **`17 / 25`**，直言新颖性与可行性扣分最重，并明确提示“**题能写，成败在有效样本量而非文笔润色**”。
+- **文献核验实测**：SERVQUAL（1985）与 E-S-QUAL（2005）两篇经典理论底座通过 Crossref 真实核验并自动生成规范 GB/T 7714 条目；故意喂入的错误 DOI 被脚本即刻拦截报 `NOT_FOUND`（`[待核验]`）。
+
+### 2. 我们如何验证自己（四轮公开对抗审计）
+
+好工具不是靠口号吹出来的，而是被真实试跑和挑刺打磨出来的。本仓库经历了 **四轮独立对抗审计**，全部问题、TDD 复现测试、修复 commit 与复测结果均公开留痕，随时可查：
+
+| 审计轮次 | 公开记录 | 暴露并解决的核心问题 |
+| :---: | :--- | :--- |
+| **Round 1** | [Issue #1](https://github.com/changhe577-svg/paper-os/issues/1) | 两轮模拟试跑揪出 **25 条缺陷（含 4 条 P0）**：`.xlsx` 损坏拦截、OpenAlex 429 降级重排、副标题与国标外文缩写、残留占位符硬阻断、问卷星元数据与质量体检、APA 引用审计等，**25/25 复测勾销** |
+| **Round 2** | [Issue #2](https://github.com/changhe577-svg/paper-os/issues/2) | 第三轮全仓审计 **8 条边角误伤与口径问题**：匿名化 `XXX` 不误伤、移除作者默认 `mailto`、声明 Python ≥ 3.10 与 5 节点 CI 矩阵、静态 Token 实测化、反向计分 `-Q3` 与补齐 `render_chart.py`，**8/8 复测通过** |
+| **Round 3** | [Issue #3](https://github.com/changhe577-svg/paper-os/issues/3) | 补齐可复现模拟数据集、5 种科研 SVG 画廊、真实终端产出卡片、3 分钟演示路径与仓库门面发布 |
+| **Round 4** | [Issue #4](https://github.com/changhe577-svg/paper-os/issues/4) | 0→1 完整本科论文模拟跑暴露 **4 个阶段衔接缺口 + 4 项细节**：`embed-svg` 矢量直入 Word、`--export-dims` 维度分直连绘图、草稿组装防重复表题规范、`word-count` 字数门禁与口径一致性标注 |
+
+> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **49 项自动化单元测试** + **Linux / Windows / macOS × Python 3.10–3.12 跨平台 CI 矩阵** + **所有展示图命令可复制复现**。
 
 ---
 
@@ -295,7 +358,7 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ├── examples/
 │   ├── end-to-end-walkthrough.md                    # 0→1 完整实跑案例与脚本输出对照
 │   ├── data/                                        # 可复现模拟演示数据（CSV / XLSX / DOCX）
-│   └── figures/                                     # 5 张科研矢量 SVG + 3 张终端快照 + 去 AI 味对比图
+│   └── figures/                                     # 5 张科研矢量 SVG + 4 张苹果风终端演示卡 + 去 AI 味对比图
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本
 │   └── validate_repo.py                             # 全仓门禁校验（含低上下文行数上限硬检查）

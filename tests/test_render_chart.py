@@ -165,23 +165,35 @@ class TestRenderChart(unittest.TestCase):
         self.assertIn("NO_COL", bad.stderr)
         self.assertIn("Q1", bad.stderr)
 
-    # --- Issue #3: 验证仓库内置模拟数据集与 README Showcase 全部 5 图可复现且静态 SVG 良构 ---
+    # --- Issue #3 & #6: 验证仓库内置模拟数据集、5 图可复现、4 张苹果风终端演示卡与双语同步 ---
     def test_readme_showcase_commands_reproducible_and_svgs_valid(self) -> None:
         data_dir = ROOT / "examples" / "data"
         fig_dir = ROOT / "examples" / "figures"
+        apple_term_cards = [
+            "term_profile_data.svg",
+            "term_verify_refs.svg",
+            "term_docx_audit.svg",
+            "term_render_chart.svg",
+        ]
         expected_svgs = [
             "fig1_bar_ci95.svg",
             "fig2_strip_small_n.svg",
             "fig3_line_trend.svg",
             "fig4_scatter_ols.svg",
             "fig5_heatmap_corr.svg",
-            "term_profile_data.svg",
-            "term_verify_refs.svg",
-            "term_docx_audit.svg",
+            *apple_term_cards,
             "deai_before_after.svg",
         ]
         for name in expected_svgs:
-            assert_valid_svg(self, fig_dir / name)
+            root = assert_valid_svg(self, fig_dir / name)
+            if name in apple_term_cards:
+                self.assertEqual(root.attrib.get("width"), "960", f"{name} 宽须为 960")
+                self.assertEqual(root.attrib.get("height"), "660", f"{name} 高须为 660")
+                card_txt = (fig_dir / name).read_text(encoding="utf-8")
+                self.assertIn("#f5f5f7", card_txt)
+                self.assertIn("#1d1d1f", card_txt)
+                self.assertIn("#0066cc", card_txt)
+                self.assertIn("模拟数据演示 · 输出为脚本真实运行结果 · paper-os", card_txt)
 
         # 验证中英 README 均嵌入同一套 Showcase 图并明确标注模拟数据
         readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")

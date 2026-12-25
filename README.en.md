@@ -12,18 +12,33 @@
 
 <p>
   <a href="./README.md">简体中文</a> · <strong>English</strong> &nbsp;|&nbsp;
+  <a href="#built-for-chinese-thesis-constraints">Why Paper OS</a> ·
   <a href="#showcase">Showcase</a> ·
+  <a href="#real-trial-anonymized--4-round-audit">Real Trial & Audits</a> ·
   <a href="#quick-install">Quick Install</a> ·
   <a href="#3-minute-quick-demo">3-Min Demo</a> ·
-  <a href="#6-stage-lifecycle">6-Stage Lifecycle</a> ·
-  <a href="#low-context-architecture">Low-Context</a> ·
   <a href="#four-zero-dependency-scripts">Stdlib Scripts</a> ·
   <a href="#contact--community">Community</a>
 </p>
 
 </div>
 
-> **One unified Agent Skill for writing Chinese & bilingual academic papers from 0 to 1**: combines **topic scoping & real DOI/reference verification (GB/T 7714 & APA 7) → anti-defensive outlining → data profiling & zero-dependency publication SVG figures/three-line tables → sectioned drafting → 3-role blind review & 18-pattern academic de-AI polishing → zero-format-loss OOXML `.docx` patching & defense prep** inside a **low-context external state machine** backed by **4 zero-dependency Python (≥ 3.10) scripts**.
+> **Built from the ground up for real Chinese & bilingual thesis constraints (GB/T 7714, CNKI exports, Wenjuanxing surveys, and strict university `.docx` templates) — not a translated generic English paper prompt.** Unifies **topic scoping & real DOI/CNKI citation audits → anti-defensive outlining → data profiling, reliability & zero-dependency SVG scientific figures → sectioned drafting with word-count gates → 3-role blind review & 18-pattern scholarly de-AI → zero-format-loss OOXML `.docx` assembly/patching & defense prep** inside a **low-context external state machine** backed by **4 zero-dependency Python (≥ 3.10) scripts**.
+
+---
+
+## Built for Chinese Thesis Constraints
+
+| Common Thesis Pitfall | How Paper OS Blocks or Solves It |
+| :--- | :--- |
+| **GB/T 7714 author/subtitle/issue formatting errors** | `verify_refs.py` merges Crossref subtitles, normalizes `Family Initials`, and preserves issue numbers without volume (`2023(4)`) |
+| **Chinese papers without DOIs (CNKI / NoteExpress / Zotero)** | `verify_refs.py import-bib` parses `.bib`/`.ris` (UTF-8 / GB18030) offline for missing-field & duplicate checks (explicitly states completeness-only; verify authenticity in CNKI) |
+| **Survey platform metadata & IP privacy leaks** | `profile_data.py` isolates submit time / duration / source / ID columns, flags IP/privacy columns for removal, and detects speeders, straight-lining & duplicate rows |
+| **Likert text scales & reverse-scored items** | Recognizes Chinese/English Likert text scales; `--scale "Dim=Q1,Q2,-Q3"` / `Q3(R)` auto-reverses items for Cronbach's alpha/CITC and exports `--export-dims` CSV directly for charts |
+| **Small-n bar chart abuse & SVG-to-Word failures** | Intercepts `n < 10` bare bars; `render_chart.py` generates 5 publication SVG chart types and `docx_audit.py embed-svg` embeds them into `.docx` via `svgBlip` + valid PNG fallback |
+| **False positives on anonymized `XXX` entities** | Downgrades `XXX` to a non-blocking warning (mutable via `--allow-placeholder XXX`) and exempts `TODO`/`XXX` inside reference titles, while hard-blocking `【待填】`/`[待核验]` |
+| **Silent number fabrication or cover/ref corruption** | `docx_audit.py verify` locks covers/headings/references/acknowledgements by default and enforces exact data-number conservation |
+| **Draft falling far short of word quota** | `docx_audit.py word-count` checks `state.json` chapter quotas & `.docx` body CJK count, raising alerts when deviation exceeds ±20% |
 
 ---
 
@@ -46,7 +61,9 @@
 
 ## Showcase
 
-> All figures and terminal snapshots below are generated live from the **synthetic demo datasets** in [examples/data/](./examples/data/README.md) using the repository's zero-dependency Python stdlib scripts. Every command below can be copied and reproduced verbatim on a fresh clone.
+> **Full 0→1 Simulation Run**: A complete 6-stage simulated undergraduate thesis run (150 synthetic survey rows) caught 100% of injected speeders & straight-liners, computed reverse-scored Cronbach's alpha accurately, reduced Stage 5 de-AI risk score from **`20.0` to `2.0`**, and passed both final OOXML verification and citation audit ([walkthrough](./examples/end-to-end-walkthrough.md) · [synthetic datasets](./examples/data/README.md)).
+>
+> All 5 scientific figures and 4 terminal cards below are generated live from the **synthetic demo datasets** in [examples/data/](./examples/data/README.md) using the repository's zero-dependency Python stdlib scripts. Every command below can be copied and reproduced verbatim on a fresh clone.
 
 ### 1. Zero-Dependency Publication SVG Figure Gallery (`render_chart.py`)
 
@@ -93,25 +110,45 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 
 </details>
 
-### 2. Real Script Terminal Snapshots
+### 2. Real Script Terminal Showcase Cards (All 4 Zero-Dependency Scripts)
 
-- **Survey profiling + reverse-scored Cronbach's alpha + quality guardrails** (`profile_data.py`):
-  ```bash
-  python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
-  ```
-  <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py real terminal output (synthetic demo)" width="100%">
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py Apple-style terminal card (synthetic demo)" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py Apple-style terminal card" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py Apple-style terminal card (synthetic demo)" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/term_render_chart.svg" alt="render_chart.py Apple-style terminal card (synthetic demo)" width="100%">
+    </td>
+  </tr>
+</table>
 
-- **Real Crossref DOI verification + fabricated DOI blocking (`[待核验]`, exit 2)** (`verify_refs.py`):
-  ```bash
-  python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
-  ```
-  <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py real terminal output" width="100%">
+<details>
+<summary><strong>Click to copy exact commands behind all 4 terminal showcase cards</strong></summary>
 
-- **`.docx` dual verification catching dropped footers, altered numbers, and `【待填】` residue while sparing anonymized `XXX`** (`docx_audit.py`):
-  ```bash
-  python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
-  ```
-  <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py verify real terminal FAIL report (synthetic demo)" width="100%">
+```bash
+# 1. Profile synthetic survey + auto-reverse Cronbach's alpha + speeder/straight-lining guardrails
+python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+
+# 2. Verify real Crossref DOI (GB/T 7714) & block fabricated DOI with [待核验] (exit 2)
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
+
+# 3. Verify .docx catching dropped footer, altered figures & 【待填】 while sparing anonymized XXX (exit 2)
+python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
+
+# 4. Render publication-ready OLS scatter SVG with sample-basis annotation
+python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --out paper_workspace/demo_scatter.svg
+```
+
+</details>
 
 ### 3. Scholarly De-AI Before/After Comparison (Stage 5)
 
@@ -123,6 +160,30 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 | :--- | :--- | :--- | :--- |
 | **Style & Density** | Formulaic theory opener, strawman contrast, copula avoidance, buzzwords & inflated closing | Direct causal prose aligned with empirical findings | Risk score **`24.5 → 0.0`** |
 | **Integrity & Layout** | Contains `2025`, `8.4%`, `5.1%` & direct interviewee quote | Exact figures preserved; direct quote skipped by scanner | **Exact number conservation OK · Zero OOXML loss** |
+
+---
+
+## Real Trial (Anonymized) & 4-Round Audit
+
+### 1. Anonymized Real Thesis Trial (Stage 1)
+
+Tested on a real e-commerce survey-based undergraduate thesis (fully anonymized — no title, university, sample count, or date disclosed):
+
+- **Zero fabrication**: Because the topic was already fixed, Paper OS skipped unsolicited title brainstorming, recorded only verified facts in the 4 Socratic scoping questions, and left all 6 unknown fields (word target/deadline, university template, valid sample size, raw dataset, scale structure, Chinese reference base) as explicit `【待填】` placeholders.
+- **Data-first alignment warning**: Proposed 3 research questions and explicitly warned not to force conclusions if actual survey dimensions do not align — adjust the RQs instead.
+- **Candid FINER assessment (`17 / 25`)**: Pointed out novelty and feasibility bottlenecks directly (*"writable, but success hinges on sample quality rather than prose polish"*).
+- **Live citation checks**: Verified SERVQUAL (1985) and E-S-QUAL (2005) via Crossref into GB/T 7714 format, and blocked an intentionally invalid DOI as `NOT_FOUND` (`[待核验]`).
+
+### 2. How We Verify Ourselves (4 Public Adversarial Audits)
+
+Every major improvement was stress-tested, reproduced with TDD tests, and signed off in public GitHub issues:
+
+- **[Issue #1](https://github.com/changhe577-svg/paper-os/issues/1)**: 25 bugs from two simulation runs (4 P0) — `.xlsx` parsing, OpenAlex 429 fallback rerank, GB/T 7714 formatting, placeholder blocking, survey quality checks, APA auditing — **25/25 verified**.
+- **[Issue #2](https://github.com/changhe577-svg/paper-os/issues/2)**: 8 edge-case & accuracy fixes — anonymized `XXX` handling, removing hardcoded author `mailto`, Python ≥ 3.10 + 5-node CI matrix, measured static prompt table, reverse-scored `-Q3`, and adding `render_chart.py` — **8/8 verified**.
+- **[Issue #3](https://github.com/changhe577-svg/paper-os/issues/3)**: Reproducible synthetic datasets, 5-chart SVG gallery, real terminal showcase cards, 3-minute demo & repository polish.
+- **[Issue #4](https://github.com/changhe577-svg/paper-os/issues/4)**: 4 end-to-end stage handoff gaps (`embed-svg`, `--export-dims`, Markdown→template assembly rules, `word-count` quota gate) + 4 scope & consistency refinements.
+
+Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **49+ automated regression tests**, **Linux / Windows / macOS × Python 3.10–3.12 CI**, and verbatim reproducible showcase commands.
 
 ---
 

@@ -236,6 +236,27 @@ class TestRepoAndInstall(unittest.TestCase):
         self.assertIn("embed-svg", ref06)
         self.assertTrue("组装" in ref06 and "表题" in ref06)
 
+    # --- Issue #5: 匿名化真实试跑、四轮对抗审计链接、中文差异化卖点与双语同步 ---
+    def test_issue5_bilingual_readme_differentiation_and_audit_links(self) -> None:
+        readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
+        for url in (
+            "https://github.com/changhe577-svg/paper-os/issues/1",
+            "https://github.com/changhe577-svg/paper-os/issues/2",
+            "https://github.com/changhe577-svg/paper-os/issues/3",
+            "https://github.com/changhe577-svg/paper-os/issues/4",
+        ):
+            self.assertIn(url, readme_zh, f"README.md 缺少公开审计链接: {url}")
+            self.assertIn(url, readme_en, f"README.en.md 缺少公开审计链接: {url}")
+        for token in ("17 / 25", "SERVQUAL", "E-S-QUAL", "20.0", "2.0"):
+            self.assertIn(token, readme_zh)
+            self.assertIn(token, readme_en)
+        self.assertIn("中文毕业论文踩坑", readme_zh)
+        self.assertIn("Built for Chinese Thesis Constraints", readme_en)
+        # 严格校验口径无夸大（不承诺绕过检测，import-bib 明确不核真）
+        self.assertIn("不保证绕过任何第三方检测工具", readme_zh)
+        self.assertIn("仅查完整性", readme_zh)
+
 
 if __name__ == "__main__":
     unittest.main()

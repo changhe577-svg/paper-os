@@ -18,6 +18,9 @@
   - `verify_refs.py import-bib` 终端与 JSON 固定输出「仅查字段完整性，不核验文献真伪；中文真伪请在知网原文核对」醒目提示（#6）；
   - `profile_data.py` 与 `render_chart.py` 明确标注样本口径（`listwise_complete` / `pairwise_complete` 与 `n/N`），缺失行触发一致性核对提示（#7）；
   - `SKILL.md` 的 `state.json` 模板新增 `target_words`、`chapters[].target_words` 与 `key_stats`（记录 `n_valid`/`sample_basis`/`alpha`/`correlations`），避免跨会话写实证章回读大 JSON 或数字漂移（#8）。
+- **仓库简介与演示视觉全面升级（Issue #5 + Issue #6）**：
+  - `README.md` 与 `README.en.md` 双语强化中文毕业论文专属差异化定位、新增「中文毕业论文踩坑 → Paper OS 如何拦截」对照表、匿名化真实本科论文试跑记录、0→1 模拟本科论文跑通数据与 4 轮公开对抗审计背书（Issue #1–#4）；
+  - 按苹果设计风规范（960×660、`#f5f5f7` 圆角画布、3 指标白卡 + 4 行关键真实输出黑色终端框）全面换装 4 张终端演示卡：`term_profile_data.svg`、`term_verify_refs.svg`、`term_docx_audit.svg` 与新增 `term_render_chart.svg`，双语 README 2×2 画廊同步上线。
 - **CI 优化**：`.github/workflows/validate.yml` 新增 `concurrency` 配置，避免连续推送抢占 `macos-latest` 队列。
 
 ## [3.2.0] - 2026-12-25
