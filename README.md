@@ -240,7 +240,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 ### 3. 学术去 AI 味前后对比可视化（Stage 5）
 
 <p align="center">
-  <img src="./examples/figures/deai_before_after.svg" alt="18 类分层去 AI 味前后对比可视化" width="100%">
+  <img src="./examples/figures/deai_before_after.png" alt="18 类分层去 AI 味前后对比可视化" width="100%">
 </p>
 
 | 对比维度 | 改写前（AI 模板腔） | 精修后（学术 A 档人声） | 自动化验收指标 |

@@ -227,7 +227,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 ### 3. Scholarly De-AI Before/After Comparison (Stage 5)
 
 <p align="center">
-  <img src="./examples/figures/deai_before_after.svg" alt="Before and after scholarly de-AI comparison card" width="100%">
+  <img src="./examples/figures/deai_before_after.png" alt="Before and after scholarly de-AI comparison card" width="100%">
 </p>
 
 | Dimension | Before (Template AI Prose) | After (Scholarly Voice) | Automated Gate |
