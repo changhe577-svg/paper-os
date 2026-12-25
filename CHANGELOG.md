@@ -2,6 +2,24 @@
 
 本文件记录 `paper-os`（Paper OS）的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
 
+## [3.3.0] - 2026-12-25
+
+### 0→1 阶段衔接闭环增强（对应 Issue #4 全流程模拟跑 4 个真缺口 + 4 个小项）
+- **`docx_audit.py embed-svg` 纯标准库安全嵌入矢量 SVG 到 `.docx`（#1）**：
+  - 彻底打通 `render_chart.py` → Word 终稿的最后一公里（解决 `python-docx` 不识别 SVG 报错问题）；
+  - 按 MS-ODRAWXML 规范自动注册 `[Content_Types].xml`、`word/_rels/document.xml.rels` 与 `asvg:svgBlip` 矢量扩展 + 合法 PNG 兜底图（支持可选 `--fallback-png` 兼容旧版 WPS/Word 2016，无外部依赖时纯 `struct+zlib` 生成标准 PNG 兜底）；
+  - 支持 `--replace-marker`（替换插图占位符并保留分节符）、`--after-paragraph` 与可选 `--caption`（自动防紧邻同号重复图题），绝不覆写输入原稿。
+- **`profile_data.py --export-dims` 维度均分直出 CSV 直连绘图（#2）**：
+  - 导出含 ID/分组列与全部 `--scale` 合成维度均分（已含反向题自动反转，按各维度成列完整样本口径）的 UTF-8-BOM CSV，可直接喂给 `render_chart.py bar/scatter/heatmap`，且图角 `n` / `r` 与正文汇报口径 100% 一致。
+- **Stage 4 草稿组装进学校模板规范（#3）**：在 `references/06-docx-and-defense.md` 新增标准组装顺序、标题层级映射、**图题/表题单一真源防重号铁律**、三线表 Word XML 边框规范与参考文献落位指南。
+- **`docx_audit.py word-count` 字数配额门禁（#4）**：支持核查 `paper_workspace/state.json` 分章配额与全篇总目标（可选 `--sync-state` 回写实测字数）、`.docx` 正文有效汉字数或单篇 `.md`，偏差超 ±20%（可调 `--tolerance`）返回退出码 `2` 并预警；`scan` 同步展示全篇汉字数；在 `references/04-drafting-and-voice.md` 纳入 Stage 4 强制出口。
+- **口径与边界清晰化（#5, #6, #7, #8）**：
+  - `verify_refs.py search-title` 明示「精确题名检索」定位（不适用宽泛主题关键词探索）并强化低匹配警告（#5）；
+  - `verify_refs.py import-bib` 终端与 JSON 固定输出「仅查字段完整性，不核验文献真伪；中文真伪请在知网原文核对」醒目提示（#6）；
+  - `profile_data.py` 与 `render_chart.py` 明确标注样本口径（`listwise_complete` / `pairwise_complete` 与 `n/N`），缺失行触发一致性核对提示（#7）；
+  - `SKILL.md` 的 `state.json` 模板新增 `target_words`、`chapters[].target_words` 与 `key_stats`（记录 `n_valid`/`sample_basis`/`alpha`/`correlations`），避免跨会话写实证章回读大 JSON 或数字漂移（#8）。
+- **CI 优化**：`.github/workflows/validate.yml` 新增 `concurrency` 配置，避免连续推送抢占 `macos-latest` 队列。
+
 ## [3.2.0] - 2026-12-25
 
 ### 修复与增强（对应第三轮全仓审计 Issue #2 全部 8 项清单）

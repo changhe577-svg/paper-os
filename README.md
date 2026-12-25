@@ -4,9 +4,9 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.2.0-0ea5e9?style=flat-square" alt="Version 3.2.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.3.0-0ea5e9?style=flat-square" alt="Version 3.3.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/static_prompt-~2.4k--4.7k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
+  <img src="https://img.shields.io/badge/static_prompt-~2.5k--5.3k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
   <img src="https://img.shields.io/badge/python-%E2%89%A53.10_stdlib_only-334155?style=flat-square" alt="Python >= 3.10 Stdlib Only">
 </p>
 
@@ -34,7 +34,7 @@
 | 常见痛点 | 传统做法 / 散装 Skill | Paper OS（本项目） |
 | :--- | :--- | :--- |
 | **工具东拼西凑** | 查文献、画图、写正文、审稿、去 AI 味、排 Word 各自一套风格，前后脱节 | **单一入口、6 阶段无缝衔接**，支持从 0 起步或**任意阶段中途切入** |
-| **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` 66 行 + 单阶段互斥加载（实测静态指令共 11–13.8 KB，约 2.4k–4.7k Token）+ `state.json` 跨窗续跑 + 脚本摘要回传，**设计目标将单轮有效工作上下文控制在 4k–12k Token** |
+| **长对话爆 Token 变笨** | 动辄数万字巨无霸规则 + 全程单窗对话，滚雪球到 10 万+ Token 越写越忘 | **四层低上下文架构**：`SKILL.md` 68 行 + 单阶段互斥加载（实测静态指令共 11.7–15.5 KB，约 2.5k–5.3k Token）+ `state.json`（含 `key_stats` 与分章字数配额）跨窗续跑 + 脚本摘要回传，**设计目标将单轮有效工作上下文控制在 4k–12k Token** |
 | **AI 瞎编文献与数据** | 默写假 DOI、捏造“效率提升 42%”装具体 | **零造假铁律 + 脚本硬核验**：`verify_refs.py` 联网只读直查真实 DOI；`docx_audit.py` 自动拦截任何丢失或编造数字 |
 | **科研画图踩坑翻车** | 小样本画裸均值柱、饼图、双 Y 轴、中文成方框 `□□□` | **先剖析数据再直接出图**：`profile_data.py` 自动拦截错误图型与问卷质量问题，`render_chart.py` 零依赖直出出版级矢量 SVG（柱/抖动/折线/散点回归/相关热力图），另附 Nature / 中文核心 matplotlib 模板 |
 | **学校 Word 模板一改全乱** | 转 Markdown 再 Pandoc 覆写，毁坏封面、分节页码与页眉页脚 | **OOXML Run 级原地精修**（含无 `python-docx` 纯标准库兜底）+ 终稿结构/数字/图表引用全自动双验收 |
@@ -54,7 +54,7 @@
 | **Stage 1 · 选题与文献** | 还没定题、写开题、查真文献、核对 DOI / GB/T 7714 | [01-research-and-citations.md](./skills/paper-os/references/01-research-and-citations.md) | [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `01_topic_and_refs.md` |
 | **Stage 2 · 大纲与论证** | 列三级大纲、重构故事线、消除“实验流水账/防御性写作” | [02-outline-and-argument.md](./skills/paper-os/references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` |
 | **Stage 3 · 数据与图表** | 给 CSV/XLSX 剖析信度、零依赖出矢量科研图、画路线图、做三线表 | [03-figures-and-tables.md](./skills/paper-os/references/03-figures-and-tables.md) | [profile_data.py](./skills/paper-os/scripts/profile_data.py) + [render_chart.py](./skills/paper-os/scripts/render_chart.py) | `03_figures/` + SVG 矢量图与三线表 |
-| **Stage 4 · 分章撰写** | 写引言/文献综述/方法/实证/讨论/结论与中英双语摘要 | [04-drafting-and-voice.md](./skills/paper-os/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
+| **Stage 4 · 分章撰写** | 写引言/文献综述/方法/实证/讨论/结论与中英双语摘要 | [04-drafting-and-voice.md](./skills/paper-os/references/04-drafting-and-voice.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `drafts/ch01.md..chXX.md` + 字数门禁 |
 | **Stage 5 · 盲审与去AI** | 三视角模拟盲审（含魔鬼代言人）、降 AIGC、18 类分层去 AI 味 | [05-review-and-de-ai.md](./skills/paper-os/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `05_review_report.md` + 精修稿 |
 | **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
 
@@ -157,7 +157,7 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 
 长论文任务最容易掉进“上下文膨胀 → 费用飙升 → 模型前忘后乱”的陷阱。本项目将低上下文预算做成**由 CI 自动守护的架构红线**：
 
-1. **静态指令极限瘦身**：主控 [SKILL.md](./skills/paper-os/SKILL.md) 严控 **≤ 120 行（当前 66 行）**，6 份 `references/01..06` 每份严控 **≤ 160 行**，每次只加载当前阶段 1 份手册（由 `scripts/validate_repo.py` 自动校验行数上限）。
+1. **静态指令极限瘦身**：主控 [SKILL.md](./skills/paper-os/SKILL.md) 严控 **≤ 120 行（当前 68 行）**，6 份 `references/01..06` 每份严控 **≤ 160 行**，每次只加载当前阶段 1 份手册（由 `scripts/validate_repo.py` 自动校验行数上限）。
 2. **外置状态机 + 跨会话断点续跑**：所有中间产物强制落盘到 `paper_workspace/`，由不足 1.5 KB 的 `state.json` 维护全局状态；每过一个大阶段即可 `/compact` 或新开干净对话说一句“继续 `paper-os`”零包袱接力。
 3. **分章切片 + 独立沙箱盲审**：写正文按单章加载（本章提纲 + 上章 200 字衔接摘要 + 本章引用），不把前文万字草稿全塞回输入；模拟盲审与去 AI 味在独立上下文执行。
 4. **脚本计算下沉 + 摘要回传**：CSV/XLSX 统计、文献 API 查询、SVG 矢量绘图与 OOXML XML 解析全部在本地 Python 消化，终端只输出 ≤ 40 行紧凑摘要，完整明细与成图走 `--out` 落盘。
@@ -168,9 +168,9 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 
 | 加载单元 | 实测行数 / 上限 | 实测 UTF-8 体积 | 实测字符数 | 估算 Token 区间 | 加载策略 |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| `SKILL.md`（总控路由） | 66 / 120 | 6.5 KB | 3,724 | ~1.4k–2.2k | 常驻 |
-| `references/01`–`06`（单份手册） | 44–111 / 160 | 4.5–7.3 KB | 1,956–4,882 | ~0.9k–2.5k | **每阶段互斥加载 1 份** |
-| **单阶段静态指令合计** | **110–177** | **11.0–13.8 KB** | **5,680–8,606** | **~2.4k–4.7k** | 实测静态底座 |
+| `SKILL.md`（总控路由） | 68 / 120 | 6.7 KB | 3,896 | ~1.5k–2.3k | 常驻 |
+| `references/01`–`06`（单份手册） | 51–130 / 160 | 5.0–8.8 KB | 2,254–6,238 | ~1.1k–3.0k | **每阶段互斥加载 1 份** |
+| **单阶段静态指令合计** | **119–198** | **11.7–15.5 KB** | **6,150–10,134** | **~2.5k–5.3k** | 实测静态底座 |
 | `state.json` + 脚本摘要 + 单章切片 | — | ~4–12 KB | — | ~1.8k–7.0k | 按需动态工作负载（设计目标） |
 
 ---
@@ -180,22 +180,22 @@ python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo
 全部脚本仅依赖 **Python ≥ 3.10 标准库**（无需安装 `python-docx`、`pandas`、`matplotlib`、`requests` 即可开箱运行，CI 在 Linux/Windows/macOS 与 Python 3.10–3.12 矩阵持续验证）。**安全与读写边界**：所有脚本**绝不修改任何输入文件**（仅在显式指定 `--out` 时写出分析 JSON 或 SVG 图表）；联网仅限 `verify_refs.py` 的 `check-doi` / `search-title` 对 Crossref / OpenAlex 公开学术 API 做只读查询（默认不发送任何个人邮箱，建议自填 `--mailto 你的邮箱` 或设环境变量 `PAPER_OS_MAILTO` 进入礼貌池），其余全部子命令与脚本 100% 离线运行：
 
 ```bash
-# 1. 文献真伪核验（默认不带个人邮箱；建议自填 --mailto 进入礼貌池）& 知网 .bib/.ris 离线导入 & 双制式 .docx 审计
+# 1. 文献真伪核验（search-title 仅适用精确题名反查 DOI；import-bib 仅审字段完整性、不核验中文文献真伪）
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714 --mailto you@example.edu
 python skills/paper-os/scripts/verify_refs.py import-bib cnki_export.ris --style gbt7714 --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. CSV/TSV/XLSX 零依赖剖析 + 问卷质量体检 + Likert/Cronbach α 信度（支持 -Q3 / Q3(R) 反向计分自动反转）
-python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "满意度=Q1,Q2,-Q3" --scale-range 1-5 --out paper_workspace/data_profile.json
+# 2. CSV/TSV/XLSX 剖析 + 问卷质量体检 + Cronbach α（支持 -Q3 反向反转 & --export-dims 导出维度分直连绘图）
+python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "满意度=Q1,Q2,-Q3" --export-dims paper_workspace/03_figures/dims.csv --out paper_workspace/data_profile.json
 
-# 3. 零依赖出版级矢量科研图表（SVG：bar / strip / line / scatter / heatmap，白底无右顶框 + Okabe-Ito / RdBu_r 配色）
+# 3. 零依赖出版级矢量科研图表（SVG：bar / strip / line / scatter / heatmap，标注样本口径对齐正文）
 python skills/paper-os/scripts/render_chart.py bar     survey.xlsx --x 分组 --y 满意度 --error ci95 --out paper_workspace/03_figures/fig1_bar.svg
-python skills/paper-os/scripts/render_chart.py scatter survey.xlsx --x 响应速度 --y 满意度 --out paper_workspace/03_figures/fig2_scatter.svg
+python skills/paper-os/scripts/render_chart.py scatter paper_workspace/03_figures/dims.csv --x 服务质量 --y 满意度 --out paper_workspace/03_figures/fig2_scatter.svg
 python skills/paper-os/scripts/render_chart.py heatmap survey.xlsx --cols Q1,Q2,Q3,Q4 --out paper_workspace/03_figures/fig3_corr.svg
 
-# 4. Word（.docx）OOXML 体检、默认锁段、内容对齐 diff、分级占位符（匿名化 XXX 降级提醒 / --allow-placeholder）与数字守恒双验收
-python skills/paper-os/scripts/docx_audit.py inspect thesis.docx
-python skills/paper-os/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
+# 4. Word（.docx）体检、SVG 矢量嵌入（svgBlip + PNG 兜底）、字数配额门禁（±20%）与改后双验收
+python skills/paper-os/scripts/docx_audit.py embed-svg thesis.docx paper_workspace/03_figures/fig1_bar.svg --replace-marker "【插图：图1】" --caption "图 1 满意度对比" --out thesis_with_fig.docx
+python skills/paper-os/scripts/docx_audit.py word-count paper_workspace/state.json --sync-state
 python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allow-placeholder XXX
 ```
 

@@ -859,6 +859,8 @@ def _analyze_scale_reliability(
         "scale_range_source": rng_source,
         "n_items": len(item_cols),
         "n_complete": len(complete_matrix),
+        "n_total": len(rows),
+        "sample_basis": f"listwise_complete ({len(complete_matrix)}/{len(rows)})",
         "cronbach_alpha": alpha,
         "grade": _alpha_grade(alpha) if alpha is not None else "无法计算（零方差或有效样本不足）",
         "composite_stats": comp_stats,
@@ -915,15 +917,18 @@ def profile_csv(
     scale_specs: list[str] | None = None,
     sheet: str | None = None,
     scale_range: str | None = None,
+    export_dims_path: Path | None = None,
 ) -> dict[str, Any]:
     headers, rows, enc, parse_warnings, sheet_name = _read_table(path, sheet=sheet)
 
-    # --group / --scale / --scale-range 严格校验（#20 + Issue #2 #6）
+    # --group / --scale / --scale-range / --export-dims 严格校验（#20 + Issue #2 #6 + Issue #4 #2）
     requested_groups = [g.strip() for g in (group_cols or []) if g.strip()]
     missing_groups = [g for g in requested_groups if g not in headers]
     if missing_groups:
         raise ValueError(f"指定的分组列不存在: {missing_groups}；可用列名: {headers}")
     parsed_scales = _parse_scale_specs(scale_specs, headers)
+    if export_dims_path is not None and not parsed_scales:
+        raise ValueError("使用 --export-dims 导出维度分时必须同时指定至少一个 --scale 维度定义，例如: --scale \"维度A=Q1,Q2,-Q3\"")
     explicit_scale_range = _parse_scale_range(scale_range)
 
     n_rows = len(rows)
@@ -1188,7 +1193,14 @@ def profile_csv(
                     ys.append(v2)
             r_val, p_val = _pearson_with_p(xs, ys)
             if r_val is not None:
-                rec_corr: dict[str, Any] = {"col_a": c1, "col_b": c2, "n_pair": len(xs), "pearson_r": r_val}
+                rec_corr: dict[str, Any] = {
+                    "col_a": c1,
+                    "col_b": c2,
+                    "n_pair": len(xs),
+                    "n_total": n_rows,
+                    "sample_basis": "pairwise_complete",
+                    "pearson_r": r_val,
+                }
                 if p_val is not None:
                     rec_corr["p_value"] = p_val
                 correlations.append(rec_corr)
@@ -1197,6 +1209,7 @@ def profile_csv(
     reliability: dict[str, Any] = {}
     scale_composites: dict[str, list[float | None]] = {}
     scale_correlations: list[dict[str, Any]] = []
+    exported_dims_info: dict[str, Any] | None = None
 
     if parsed_scales:
         scales_out: list[dict[str, Any]] = []
@@ -1209,7 +1222,7 @@ def profile_csv(
             warnings.extend(s_res["warnings"])
         reliability["scales"] = scales_out
 
-        # 维度均分两两 Pearson 相关与双侧 p 值
+        # 维度均分两两 Pearson 相关与双侧 p 值（成对完整样本口径）
         s_names = [s["name"] for s in scales_out]
         for i in range(len(s_names)):
             for j in range(i + 1, len(s_names)):
@@ -1221,12 +1234,50 @@ def profile_csv(
                         ys.append(v2)
                 r_val, p_val = _pearson_with_p(xs, ys)
                 if r_val is not None:
-                    item_c: dict[str, Any] = {"scale_a": n1, "scale_b": n2, "n_pair": len(xs), "pearson_r": r_val}
+                    item_c: dict[str, Any] = {
+                        "scale_a": n1,
+                        "scale_b": n2,
+                        "n_pair": len(xs),
+                        "n_total": n_rows,
+                        "sample_basis": "pairwise_complete",
+                        "pearson_r": r_val,
+                    }
                     if p_val is not None:
                         item_c["p_value"] = p_val
                     scale_correlations.append(item_c)
         if scale_correlations:
             reliability["scale_correlations"] = scale_correlations
+            if any(sc["n_pair"] < n_rows for sc in scale_correlations):
+                warnings.append(
+                    f"【样本口径提示】维度相关采用成对完整样本（pairwise complete，部分维度含缺失行 n_pair < {n_rows}）；"
+                    "绘图与正文汇报须核对相同 n 口径（可用 --export-dims 导出一致维度分直接喂给 render_chart.py）。"
+                )
+
+        if export_dims_path is not None:
+            id_cols = [c["name"] for c in columns_info if c["type"] == "id_like"]
+            keep_cols: list[str] = []
+            for col_c in id_cols + requested_groups + [c for c in categorical_cols if c not in constant_cols]:
+                if col_c in headers and col_c not in keep_cols and col_c not in s_names:
+                    keep_cols.append(col_c)
+            out_headers = keep_cols + s_names
+            export_dims_path.parent.mkdir(parents=True, exist_ok=True)
+            with export_dims_path.open("w", encoding="utf-8-sig", newline="") as f_out:
+                writer = csv.writer(f_out)
+                writer.writerow(out_headers)
+                for row_idx, r in enumerate(rows):
+                    line = [r.get(kc, "") for kc in keep_cols]
+                    for sn in s_names:
+                        val = scale_composites[sn][row_idx]
+                        line.append("" if val is None else f"{val:.4f}")
+                    writer.writerow(line)
+            exported_dims_info = {
+                "path": str(export_dims_path),
+                "rows": n_rows,
+                "id_and_group_cols": keep_cols,
+                "columns": s_names,
+                "basis": "listwise_complete_per_scale",
+                "note": "维度均分按各维度成列完整样本（已含反向计分反转）导出；可直接传入 render_chart.py bar/scatter/heatmap 保持与正文统计口径一致。",
+            }
     elif len(active_likert_cols) >= 3:
         ov_specs = [(c, False) for c in active_likert_cols]
         ov_res, _ = _analyze_scale_reliability("全体量表题(自动聚合)", ov_specs, rows, likert_row_extractors)
@@ -1295,6 +1346,8 @@ def profile_csv(
     }
     if sheet_name:
         result["sheet"] = sheet_name
+    if exported_dims_info is not None:
+        result["exported_dims"] = exported_dims_info
     return result
 
 
@@ -1309,6 +1362,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--group", action="append", default=[], help="指定分组列名（可重复传入）")
     parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，支持 -Q3 或 Q3(R) 标记反向计分题，如 "满意度=Q1,Q2,-Q3"')
     parser.add_argument("--scale-range", type=str, default=None, help='可选：显式指定反向题量表上下限，如 "1-5" 或 "1-7"（默认自动推断）')
+    parser.add_argument("--export-dims", type=Path, default=None, help="可选：将 --scale 计算后的逐行维度均分导出为 UTF-8-BOM CSV，供 render_chart.py 直接画图")
     parser.add_argument("--sheet", type=str, default=None, help="指定 .xlsx 工作表名称或序号（默认第 1 个工作表）")
     parser.add_argument("--out", type=Path, default=None, help="完整剖析明细落盘 JSON 路径")
     parser.add_argument("--json", action="store_true", help="直接向标准输出打印 JSON")
@@ -1321,6 +1375,7 @@ def main(argv: list[str] | None = None) -> int:
             scale_specs=args.scale,
             sheet=args.sheet,
             scale_range=args.scale_range,
+            export_dims_path=args.export_dims,
         )
         if args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1377,10 +1432,13 @@ def main(argv: list[str] | None = None) -> int:
                     if (rev_items and rng)
                     else ""
                 )
-                print(f"  {s['name']} ({s['n_items']}题{rev_txt}, n={s['n_complete']}): α={a_txt} [{s['grade']}]{m_txt}")
+                print(f"  {s['name']} ({s['n_items']}题{rev_txt}, 成列完整 n={s['n_complete']}/{res['rows']}): α={a_txt} [{s['grade']}]{m_txt}")
             for sc in rel.get("scale_correlations") or []:
                 p_txt = f", p={sc['p_value']}" if "p_value" in sc else ""
-                print(f"  [维度相关] {sc['scale_a']} × {sc['scale_b']}: r={sc['pearson_r']}{p_txt} (n={sc['n_pair']})")
+                print(f"  [维度相关·成对完整口径] {sc['scale_a']} × {sc['scale_b']}: r={sc['pearson_r']}{p_txt} (n={sc['n_pair']}/{res['rows']})")
+        if res.get("exported_dims"):
+            ed = res["exported_dims"]
+            print(f"\n--- 已导出维度均分表（供 render_chart.py 直接绘图）---\n  文件: {ed['path']} | 维度列: {ed['columns']} | 口径: {ed['basis']}")
 
         if res["warnings"]:
             print("\n--- 主动拦截与风险提醒 ---")

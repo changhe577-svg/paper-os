@@ -27,7 +27,12 @@ import argparse
 import difflib
 import json
 import re
+import shutil
+import struct
+import subprocess
+import tempfile
 import zipfile
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +41,15 @@ import xml.etree.ElementTree as ET
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = f"{{{W_NS}}}"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC_NS = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+ASVG_NS = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
+CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+PKG_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+IMG_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+XML_NS = "http://www.w3.org/XML/1998/namespace"
 
 # 修改段落时必须保护的特殊节点（含图片、公式、域代码、脚注等）
 PROTECTED_LOCAL_TAGS = {
@@ -1337,6 +1351,564 @@ def verify_docx(
     }
 
 
+def _make_minimal_png(width: int, height: int) -> bytes:
+    """用纯 Python 标准库 struct+zlib 生成合法 RGB PNG（作为 OOXML svgBlip 必填兜底位图）。"""
+    w = max(32, min(480, int(width)))
+    h = max(32, min(360, int(height)))
+
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        body = ctype + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    # 浅灰边框 + 纯白画布，保证在不支持 svgBlip 的极老阅读器中也合法可打开
+    border_row = b"\x00" + (b"\xD1\xD5\xDB" * w)
+    mid_row = b"\x00" + b"\xD1\xD5\xDB" + (b"\xFF\xFF\xFF" * (w - 2)) + b"\xD1\xD5\xDB"
+    raw = bytearray()
+    for y in range(h):
+        raw.extend(border_row if (y == 0 or y == h - 1) else mid_row)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), level=6)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+
+def _try_rasterize_svg_optional(svg_path: Path, target_w_px: int = 1200) -> tuple[bytes | None, str]:
+    """可选探测本机命令行光栅化器（无强依赖）；存在则产出高清 PNG 兜底，否则返回 None 走标准库兜底。"""
+    with tempfile.TemporaryDirectory(prefix="paper_os_svg_") as td:
+        out_png = Path(td) / "fallback.png"
+        candidates = [
+            ("resvg", ["--width", str(target_w_px), str(svg_path), str(out_png)]),
+            ("rsvg-convert", ["-w", str(target_w_px), "-o", str(out_png), str(svg_path)]),
+            ("inkscape", [str(svg_path), "--export-type=png", f"--export-width={target_w_px}", f"--export-filename={out_png}"]),
+        ]
+        for exe, args in candidates:
+            bin_path = shutil.which(exe)
+            if not bin_path:
+                continue
+            try:
+                proc = subprocess.run([bin_path, *args], capture_output=True, timeout=15)
+                if proc.returncode == 0 and out_png.is_file():
+                    raw = out_png.read_bytes()
+                    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                        return raw, f"external:{exe}"
+            except Exception:
+                continue
+    return None, "stdlib_placeholder"
+
+
+def _parse_svg_dimensions(svg_bytes: bytes) -> tuple[float, float]:
+    try:
+        root = ET.fromstring(svg_bytes)
+    except ET.ParseError as exc:
+        raise ValueError(f"无效的 SVG XML 文件: {exc}") from exc
+    if _local_name(root.tag).lower() != "svg":
+        raise ValueError("输入文件根节点不是 <svg>，无法嵌入")
+
+    def parse_len(raw: str | None) -> float | None:
+        if not raw:
+            return None
+        m = re.match(r"^\s*(\d+(?:\.\d+)?)", raw)
+        return float(m.group(1)) if m else None
+
+    w = parse_len(root.attrib.get("width"))
+    h = parse_len(root.attrib.get("height"))
+    if w and h and w > 0 and h > 0:
+        return w, h
+    vb = root.attrib.get("viewBox") or root.attrib.get("viewbox")
+    if vb:
+        parts = [p for p in re.split(r"[\s,]+", vb.strip()) if p]
+        if len(parts) == 4:
+            try:
+                vw, vh = float(parts[2]), float(parts[3])
+                if vw > 0 and vh > 0:
+                    return vw, vh
+            except ValueError:
+                pass
+    return 720.0, 460.0
+
+
+def _register_xml_namespaces(xml_bytes: bytes) -> None:
+    head = xml_bytes[:8192].decode("utf-8", errors="ignore")
+    for prefix, uri in re.findall(r'xmlns:([A-Za-z0-9_.-]+)="([^"]+)"', head):
+        ET.register_namespace(prefix, uri)
+    for prefix, uri in (
+        ("w", W_NS),
+        ("r", R_NS),
+        ("wp", WP_NS),
+        ("a", A_NS),
+        ("pic", PIC_NS),
+        ("asvg", ASVG_NS),
+    ):
+        ET.register_namespace(prefix, uri)
+
+
+def _next_media_index(names: set[str]) -> int:
+    max_n = 0
+    for n in names:
+        m = re.match(r"^word/media/image(\d+)\.", n, re.IGNORECASE)
+        if m:
+            max_n = max(max_n, int(m.group(1)))
+    return max_n + 1
+
+
+def _next_drawing_id(doc_root: ET.Element) -> int:
+    max_id = 0
+    for el in doc_root.iter():
+        if _local_name(el.tag) in {"docPr", "cNvPr"}:
+            v = el.attrib.get("id", "")
+            if v.isdigit():
+                max_id = max(max_id, int(v))
+    return max_id + 1
+
+
+def _build_svg_drawing_paragraph(
+    rid_png: str,
+    rid_svg: str,
+    cx_emu: int,
+    cy_emu: int,
+    doc_pr_id: int,
+    img_name: str,
+    existing_sect_pr: ET.Element | None = None,
+) -> ET.Element:
+    p = ET.Element(f"{W}p")
+    ppr = ET.SubElement(p, f"{W}pPr")
+    ET.SubElement(ppr, f"{W}jc", {f"{W}val": "center"})
+    if existing_sect_pr is not None:
+        ppr.append(existing_sect_pr)
+
+    r = ET.SubElement(p, f"{W}r")
+    drawing = ET.SubElement(r, f"{W}drawing")
+    inline = ET.SubElement(
+        drawing,
+        f"{{{WP_NS}}}inline",
+        {"distT": "0", "distB": "0", "distL": "0", "distR": "0"},
+    )
+    ET.SubElement(inline, f"{{{WP_NS}}}extent", {"cx": str(cx_emu), "cy": str(cy_emu)})
+    ET.SubElement(inline, f"{{{WP_NS}}}effectExtent", {"l": "0", "t": "0", "r": "0", "b": "0"})
+    ET.SubElement(inline, f"{{{WP_NS}}}docPr", {"id": str(doc_pr_id), "name": img_name})
+    c_nv_gfp = ET.SubElement(inline, f"{{{WP_NS}}}cNvGraphicFramePr")
+    ET.SubElement(c_nv_gfp, f"{{{A_NS}}}graphicFrameLocks", {"noChangeAspect": "1"})
+
+    graphic = ET.SubElement(inline, f"{{{A_NS}}}graphic")
+    gdata = ET.SubElement(graphic, f"{{{A_NS}}}graphicData", {"uri": PIC_NS})
+    pic = ET.SubElement(gdata, f"{{{PIC_NS}}}pic")
+
+    nv_pic = ET.SubElement(pic, f"{{{PIC_NS}}}nvPicPr")
+    ET.SubElement(nv_pic, f"{{{PIC_NS}}}cNvPr", {"id": str(doc_pr_id + 1), "name": img_name})
+    ET.SubElement(nv_pic, f"{{{PIC_NS}}}cNvPicPr")
+
+    blip_fill = ET.SubElement(pic, f"{{{PIC_NS}}}blipFill")
+    blip = ET.SubElement(blip_fill, f"{{{A_NS}}}blip", {f"{{{R_NS}}}embed": rid_png})
+    ext_lst = ET.SubElement(blip, f"{{{A_NS}}}extLst")
+    ext = ET.SubElement(ext_lst, f"{{{A_NS}}}ext", {"uri": "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"})
+    ET.SubElement(ext, f"{{{ASVG_NS}}}svgBlip", {f"{{{R_NS}}}embed": rid_svg})
+    stretch = ET.SubElement(blip_fill, f"{{{A_NS}}}stretch")
+    ET.SubElement(stretch, f"{{{A_NS}}}fillRect")
+
+    sp_pr = ET.SubElement(pic, f"{{{PIC_NS}}}spPr")
+    xfrm = ET.SubElement(sp_pr, f"{{{A_NS}}}xfrm")
+    ET.SubElement(xfrm, f"{{{A_NS}}}off", {"x": "0", "y": "0"})
+    ET.SubElement(xfrm, f"{{{A_NS}}}ext", {"cx": str(cx_emu), "cy": str(cy_emu)})
+    prst = ET.SubElement(sp_pr, f"{{{A_NS}}}prstGeom", {"prst": "rect"})
+    ET.SubElement(prst, f"{{{A_NS}}}avLst")
+    return p
+
+
+def _build_caption_paragraph(caption: str) -> ET.Element:
+    p = ET.Element(f"{W}p")
+    ppr = ET.SubElement(p, f"{W}pPr")
+    ET.SubElement(ppr, f"{W}jc", {f"{W}val": "center"})
+    r = ET.SubElement(p, f"{W}r")
+    t = ET.SubElement(r, f"{W}t")
+    t.text = caption
+    t.set(f"{{{XML_NS}}}space", "preserve")
+    return p
+
+
+def embed_svg_in_docx(
+    docx_path: Path,
+    svg_path: Path,
+    out_path: Path,
+    *,
+    after_paragraph: str | None = None,
+    replace_marker: str | None = None,
+    caption: str | None = None,
+    width_cm: float = 14.0,
+    fallback_png_path: Path | None = None,
+) -> dict[str, Any]:
+    """以 MS-ODRAWXML svgBlip 矢量扩展 + 合法 PNG 兜底图安全将 SVG 嵌入 .docx（绝不覆写原输入文件）。"""
+    if not docx_path.is_file():
+        raise FileNotFoundError(f"输入 .docx 不存在: {docx_path}")
+    if not svg_path.is_file():
+        raise FileNotFoundError(f"输入 SVG 不存在: {svg_path}")
+    if docx_path.resolve() == out_path.resolve():
+        raise ValueError("禁止直接覆写输入 .docx，请通过 --out 指定新的输出文件路径")
+    if width_cm <= 0.5 or width_cm > 25.0:
+        raise ValueError(f"--width-cm 超出合理范围 (0.5..25.0): {width_cm}")
+
+    svg_bytes = svg_path.read_bytes()
+    svg_w, svg_h = _parse_svg_dimensions(svg_bytes)
+    cx_emu = int(round(width_cm * 360000))
+    cy_emu = int(round(cx_emu * svg_h / svg_w))
+
+    if fallback_png_path is not None:
+        if not fallback_png_path.is_file():
+            raise FileNotFoundError(f"指定的兜底 PNG 不存在: {fallback_png_path}")
+        png_bytes = fallback_png_path.read_bytes()
+        if not png_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError(f"指定的兜底文件不是合法 PNG: {fallback_png_path.name}")
+        fallback_source = f"user:{fallback_png_path.name}"
+    else:
+        opt_png, fallback_source = _try_rasterize_svg_optional(svg_path)
+        png_bytes = opt_png if opt_png is not None else _make_minimal_png(320, int(round(320 * svg_h / svg_w)))
+
+    try:
+        zf = zipfile.ZipFile(docx_path, "r")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"无效或已损坏的 .docx 文件: {docx_path.name}") from exc
+
+    caption_skipped_dup = False
+    with zf:
+        names = set(zf.namelist())
+        if "word/document.xml" not in names:
+            raise ValueError(f"无效的 .docx 文件（缺少 word/document.xml）: {docx_path.name}")
+
+        media_idx = _next_media_index(names)
+        png_member = f"word/media/image{media_idx}.png"
+        svg_member = f"word/media/image{media_idx}.svg"
+
+        # 1. 更新 [Content_Types].xml
+        ET.register_namespace("", CT_NS)
+        if "[Content_Types].xml" in names:
+            ct_root = ET.fromstring(zf.read("[Content_Types].xml"))
+        else:
+            ct_root = ET.Element(f"{{{CT_NS}}}Types")
+        existing_exts = {
+            (el.attrib.get("Extension") or "").lower()
+            for el in ct_root
+            if _local_name(el.tag) == "Default"
+        }
+        if "png" not in existing_exts:
+            ET.SubElement(ct_root, f"{{{CT_NS}}}Default", {"Extension": "png", "ContentType": "image/png"})
+        if "svg" not in existing_exts:
+            ET.SubElement(ct_root, f"{{{CT_NS}}}Default", {"Extension": "svg", "ContentType": "image/svg+xml"})
+        new_ct_xml = ET.tostring(ct_root, encoding="utf-8", xml_declaration=True)
+
+        # 2. 更新 word/_rels/document.xml.rels
+        rels_member = "word/_rels/document.xml.rels"
+        ET.register_namespace("", PKG_REL_NS)
+        if rels_member in names:
+            rels_root = ET.fromstring(zf.read(rels_member))
+        else:
+            rels_root = ET.Element(f"{{{PKG_REL_NS}}}Relationships")
+        max_rid = 0
+        for rel in rels_root:
+            m = re.fullmatch(r"rId(\d+)", rel.attrib.get("Id", ""))
+            if m:
+                max_rid = max(max_rid, int(m.group(1)))
+        rid_png = f"rId{max_rid + 1}"
+        rid_svg = f"rId{max_rid + 2}"
+        ET.SubElement(
+            rels_root,
+            f"{{{PKG_REL_NS}}}Relationship",
+            {"Id": rid_png, "Type": IMG_REL_TYPE, "Target": f"media/image{media_idx}.png"},
+        )
+        ET.SubElement(
+            rels_root,
+            f"{{{PKG_REL_NS}}}Relationship",
+            {"Id": rid_svg, "Type": IMG_REL_TYPE, "Target": f"media/image{media_idx}.svg"},
+        )
+        new_rels_xml = ET.tostring(rels_root, encoding="utf-8", xml_declaration=True)
+
+        # 3. 更新 word/document.xml
+        doc_bytes = zf.read("word/document.xml")
+        _register_xml_namespaces(doc_bytes)
+        doc_root = ET.fromstring(doc_bytes)
+        body = doc_root.find(f"{W}body")
+        if body is None:
+            raise ValueError("word/document.xml 缺少 w:body")
+
+        doc_pr_id = _next_drawing_id(doc_root)
+        children = list(body)
+        top_ps = [(body_pos, el) for body_pos, el in enumerate(children) if _local_name(el.tag) == "p"]
+
+        insert_mode = "at_end"
+        insert_body_pos: int
+        existing_sect_pr: ET.Element | None = None
+
+        if replace_marker is not None:
+            matched_pos = None
+            matched_elem = None
+            for body_pos, p_el in top_ps:
+                if replace_marker in _extract_paragraph_text(p_el):
+                    matched_pos = body_pos
+                    matched_elem = p_el
+                    break
+            if matched_pos is None or matched_elem is None:
+                raise ValueError(f"未在正文中找到指定的插图占位标记: {replace_marker!r}")
+            ppr = matched_elem.find(f"{W}pPr")
+            if ppr is not None:
+                sect = ppr.find(f"{W}sectPr")
+                if sect is not None:
+                    existing_sect_pr = sect
+            body.remove(matched_elem)
+            insert_body_pos = matched_pos
+            insert_mode = f"replace_marker:{replace_marker}"
+        elif after_paragraph is not None:
+            m_idx = re.fullmatch(r"[Pp]?(\d+)", after_paragraph.strip())
+            if not m_idx:
+                raise ValueError(f"--after-paragraph 参数格式无效: {after_paragraph!r}（示例: P12 或 12）")
+            p_num = int(m_idx.group(1))
+            if p_num < 0 or p_num >= len(top_ps):
+                raise ValueError(f"--after-paragraph 索引越界: P{p_num}（文档共 {len(top_ps)} 个顶层段落）")
+            insert_body_pos = top_ps[p_num][0] + 1
+            insert_mode = f"after_paragraph:P{p_num}"
+        else:
+            # 默认插在末尾 <w:sectPr> 之前
+            insert_body_pos = len(children)
+            for pos_i, ch in enumerate(children):
+                if _local_name(ch.tag) == "sectPr":
+                    insert_body_pos = pos_i
+                    break
+
+        drawing_p = _build_svg_drawing_paragraph(
+            rid_png=rid_png,
+            rid_svg=rid_svg,
+            cx_emu=cx_emu,
+            cy_emu=cy_emu,
+            doc_pr_id=doc_pr_id,
+            img_name=svg_path.stem,
+            existing_sect_pr=existing_sect_pr,
+        )
+        body.insert(insert_body_pos, drawing_p)
+
+        if caption and caption.strip():
+            cap_text = caption.strip()
+            cap_m = FIG_CAPTION_RE.match(cap_text)
+            next_el = body[insert_body_pos + 1] if (insert_body_pos + 1) < len(body) else None
+            if cap_m and next_el is not None and _local_name(next_el.tag) == "p":
+                next_txt = _extract_paragraph_text(next_el).strip()
+                next_m = FIG_CAPTION_RE.match(next_txt)
+                if next_m and next_m.group(1) == cap_m.group(1):
+                    caption_skipped_dup = True
+            if not caption_skipped_dup:
+                body.insert(insert_body_pos + 1, _build_caption_paragraph(cap_text))
+
+        new_doc_xml = ET.tostring(doc_root, encoding="utf-8", xml_declaration=True)
+
+        # 4. 打包输出新 .docx（逐字节保留所有原页眉/页脚/样式/字体/已有图片）
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        replaced_members = {"word/document.xml", "[Content_Types].xml", rels_member}
+        with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            for item in zf.infolist():
+                if item.filename in replaced_members:
+                    continue
+                zout.writestr(item, zf.read(item.filename))
+            zout.writestr("[Content_Types].xml", new_ct_xml)
+            zout.writestr(rels_member, new_rels_xml)
+            zout.writestr("word/document.xml", new_doc_xml)
+            zout.writestr(png_member, png_bytes)
+            zout.writestr(svg_member, svg_bytes)
+
+    post_info = inspect_docx(out_path)
+    return {
+        "input_docx": str(docx_path),
+        "input_svg": str(svg_path),
+        "output_docx": str(out_path),
+        "insert_mode": insert_mode,
+        "width_cm": width_cm,
+        "height_cm": round(width_cm * svg_h / svg_w, 2),
+        "svg_member": svg_member,
+        "png_fallback_member": png_member,
+        "fallback_source": fallback_source,
+        "caption_added": bool(caption and caption.strip() and not caption_skipped_dup),
+        "caption_skipped_duplicate": caption_skipped_dup,
+        "post_summary": {
+            "embedded_drawings_count": post_info["summary"]["embedded_drawings_count"],
+            "media_files_count": post_info["summary"]["media_files_count"],
+            "figure_captions_count": post_info["summary"]["figure_captions_count"],
+            "figure_table_issues": post_info["figure_table_audit"]["issues"],
+        },
+    }
+
+
+def _count_markdown_words(text: str) -> tuple[int, int]:
+    """统计 Markdown 正文有效中文汉字数与英文词数（排除代码块、语法符号与章末衔接摘要）。"""
+    # 剥离章末衔接摘要注释/提示块
+    cleaned = re.sub(r"(?ms)^#{1,4}\s*.*衔接摘要.*$", "", text)
+    cleaned = re.sub(r"```.*?```", " ", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"`[^`\n]+`", " ", cleaned)
+    cleaned = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", cleaned)
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", cleaned))
+    en_words = len(re.findall(r"\b[A-Za-z][A-Za-z0-9'-]*\b", cleaned))
+    return cjk, en_words
+
+
+def check_word_count(
+    target_path: Path,
+    *,
+    target_words: int | None = None,
+    tolerance: float = 0.20,
+    sync_state: bool = False,
+) -> dict[str, Any]:
+    """Stage 4/6 字数配额门禁：支持 state.json（分章配额）、.docx 与单篇 .md，偏差超阈值返回阻断预警。"""
+    if not target_path.is_file():
+        raise FileNotFoundError(f"目标文件不存在: {target_path}")
+    if tolerance <= 0 or tolerance >= 1:
+        raise ValueError(f"--tolerance 须在 (0, 1) 之间（默认 0.20），当前: {tolerance}")
+
+    suffix = target_path.suffix.lower()
+    alerts: list[str] = []
+
+    if suffix == ".json":
+        state = json.loads(target_path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or "chapters" not in state:
+            raise ValueError(f"JSON 文件缺少 chapters 字段（非有效 paper_workspace/state.json）: {target_path.name}")
+        base_dir = target_path.parent
+        chapters_report: list[dict[str, Any]] = []
+        total_cjk = 0
+        total_en = 0
+        total_effective = 0
+        chapters_target_sum = 0
+
+        for ch in state.get("chapters") or []:
+            ch_id = str(ch.get("id") or "?")
+            rel_file = str(ch.get("file") or "")
+            ch_path = (base_dir / rel_file) if rel_file else None
+            ch_target = ch.get("target_words")
+            if isinstance(ch_target, (int, float)) and ch_target > 0:
+                chapters_target_sum += int(ch_target)
+
+            if ch_path is not None and ch_path.is_file():
+                cjk, en = _count_markdown_words(ch_path.read_text(encoding="utf-8", errors="replace"))
+                eff = cjk + en
+                exists = True
+            else:
+                cjk, en, eff, exists = 0, 0, 0, False
+                alerts.append(f"章节 `{ch_id}` 草稿文件缺失: {rel_file}")
+
+            total_cjk += cjk
+            total_en += en
+            total_effective += eff
+            if sync_state and exists:
+                ch["words"] = eff
+
+            dev_pct: float | None = None
+            status = "OK"
+            if isinstance(ch_target, (int, float)) and ch_target > 0:
+                dev = (eff - ch_target) / ch_target
+                dev_pct = round(dev * 100, 1)
+                if abs(dev) > tolerance:
+                    status = "ALERT"
+                    alerts.append(
+                        f"章节 `{ch_id}` 字数偏差超限（阈值 ±{tolerance * 100:.0f}%）：实写 {eff} 字 vs 配额 {int(ch_target)} 字（偏差 {dev_pct:+.1f}%）"
+                    )
+            chapters_report.append(
+                {
+                    "id": ch_id,
+                    "file": rel_file,
+                    "exists": exists,
+                    "cjk_chars": cjk,
+                    "en_words": en,
+                    "effective_words": eff,
+                    "target_words": int(ch_target) if isinstance(ch_target, (int, float)) and ch_target > 0 else None,
+                    "deviation_pct": dev_pct,
+                    "status": status,
+                }
+            )
+
+        overall_target = target_words or (
+            int(state["target_words"])
+            if isinstance(state.get("target_words"), (int, float)) and state["target_words"] > 0
+            else (chapters_target_sum or None)
+        )
+        overall_dev_pct: float | None = None
+        if overall_target:
+            dev_all = (total_effective - overall_target) / overall_target
+            overall_dev_pct = round(dev_all * 100, 1)
+            if abs(dev_all) > tolerance:
+                alerts.append(
+                    f"全篇总字数偏差超限（阈值 ±{tolerance * 100:.0f}%）：实写 {total_effective} 字 vs 目标 {overall_target} 字（偏差 {overall_dev_pct:+.1f}%）"
+                )
+
+        if sync_state:
+            target_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        return {
+            "mode": "state_json",
+            "file": str(target_path),
+            "passed": len(alerts) == 0,
+            "tolerance_pct": round(tolerance * 100, 1),
+            "total_cjk_chars": total_cjk,
+            "total_en_words": total_en,
+            "total_effective_words": total_effective,
+            "target_words": overall_target,
+            "deviation_pct": overall_dev_pct,
+            "chapters": chapters_report,
+            "alerts": alerts,
+            "synced_state": sync_state,
+        }
+
+    if suffix == ".docx":
+        info = inspect_docx(target_path)
+        total_cjk = info["summary"]["cjk_chars"]
+        body_cjk = 0
+        body_en = 0
+        for p in info["paragraphs"]:
+            lock_reason = p.get("default_locked", "")
+            if lock_reason and any(k in lock_reason for k in ("封面", "参考文献", "致谢", "目录")):
+                continue
+            body_cjk += len(re.findall(r"[\u4e00-\u9fff]", p["text"]))
+            body_en += len(re.findall(r"\b[A-Za-z][A-Za-z0-9'-]*\b", p["text"]))
+        eff = body_cjk + body_en
+        dev_pct = None
+        if target_words and target_words > 0:
+            dev = (eff - target_words) / target_words
+            dev_pct = round(dev * 100, 1)
+            if abs(dev) > tolerance:
+                alerts.append(
+                    f"正文有效字数偏差超限（阈值 ±{tolerance * 100:.0f}%）：正文 {eff} 字（全篇汉字 {total_cjk}）vs 目标 {target_words} 字（偏差 {dev_pct:+.1f}%）"
+                )
+        return {
+            "mode": "docx",
+            "file": str(target_path),
+            "passed": len(alerts) == 0,
+            "tolerance_pct": round(tolerance * 100, 1),
+            "total_cjk_chars": total_cjk,
+            "body_cjk_chars": body_cjk,
+            "body_en_words": body_en,
+            "body_effective_words": eff,
+            "target_words": target_words,
+            "deviation_pct": dev_pct,
+            "alerts": alerts,
+        }
+
+    # 默认按 Markdown/纯文本统计
+    cjk, en = _count_markdown_words(target_path.read_text(encoding="utf-8", errors="replace"))
+    eff = cjk + en
+    dev_pct = None
+    if target_words and target_words > 0:
+        dev = (eff - target_words) / target_words
+        dev_pct = round(dev * 100, 1)
+        if abs(dev) > tolerance:
+            alerts.append(
+                f"文稿字数偏差超限（阈值 ±{tolerance * 100:.0f}%）：实写 {eff} 字 vs 目标 {target_words} 字（偏差 {dev_pct:+.1f}%）"
+            )
+    return {
+        "mode": "markdown",
+        "file": str(target_path),
+        "passed": len(alerts) == 0,
+        "tolerance_pct": round(tolerance * 100, 1),
+        "cjk_chars": cjk,
+        "en_words": en,
+        "effective_words": eff,
+        "target_words": target_words,
+        "deviation_pct": dev_pct,
+        "alerts": alerts,
+    }
+
+
 def _write_out_if_requested(data: dict[str, Any], out_path: Path | None) -> None:
     if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1390,10 +1962,11 @@ def _print_inspect_report(data: dict[str, Any], preview_limit: int) -> None:
 
 def _print_scan_report(data: dict[str, Any], top_n: int) -> None:
     m = data["scan_meta"]
+    s = data["summary"]
     print(f"=== DOCX AI 痕迹与排版预检: {Path(data['file']).name} ===")
     print(
-        f"扫描段落: {m['scanned_paragraphs']} | 命中段落: {m['flagged_paragraphs']} | "
-        f"总命中: {m['total_hits']} 处（{m['hits_per_1k_cjk']} 处/千汉字）| 累计风险分: {m['total_risk_score']}"
+        f"全篇汉字: {s['cjk_chars']}（总字符 {s['total_chars']}）| 扫描段落: {m['scanned_paragraphs']} | "
+        f"命中段落: {m['flagged_paragraphs']} | 总命中: {m['total_hits']} 处（{m['hits_per_1k_cjk']} 处/千汉字）| 累计风险分: {m['total_risk_score']}"
     )
     if m["hard_violations"]:
         print(f"[硬红线告警] {m['hard_violations']}")
@@ -1470,6 +2043,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--out", type=Path, default=None, help="完整验收报告落盘 JSON 路径")
     p_ver.add_argument("--json", action="store_true")
 
+    p_emb = sub.add_parser("embed-svg", help="以 MS-ODRAWXML svgBlip 矢量扩展 + 合法 PNG 兜底图安全将 SVG 嵌入 .docx")
+    p_emb.add_argument("file", type=Path, help="输入原 .docx 文件（绝不修改）")
+    p_emb.add_argument("svg", type=Path, help="待嵌入的矢量 .svg 图表文件")
+    p_emb.add_argument("--out", type=Path, required=True, help="输出含嵌入矢量图的新 .docx 路径")
+    p_emb.add_argument("--after-paragraph", type=str, default=None, help="插在指定顶层段落后（如 P12 或 12）")
+    p_emb.add_argument("--replace-marker", type=str, default=None, help='替换包含指定占位标记的段落（如 "【插图：图1】"）')
+    p_emb.add_argument("--caption", type=str, default=None, help="可选：在图下方附加居中图题（自动避开紧邻同号重复图题）")
+    p_emb.add_argument("--width-cm", type=float, default=14.0, help="图片宽度厘米数（默认 14.0 cm，适配 A4 单栏）")
+    p_emb.add_argument("--fallback-png", type=Path, default=None, help="可选：自定义高清 PNG 兜底图（兼容旧版 WPS/Word 2016）")
+    p_emb.add_argument("--json", action="store_true")
+
+    p_wc = sub.add_parser("word-count", help="Stage 4/6 字数配额门禁：核查 state.json 分章配额、.docx 或 .md 字数偏差")
+    p_wc.add_argument("target", type=Path, help="paper_workspace/state.json、.docx 或 .md 文件")
+    p_wc.add_argument("--target-words", type=int, default=None, help="目标字数配额（state.json 中已配时可省略）")
+    p_wc.add_argument("--tolerance", type=float, default=0.20, help="允许偏差比例（默认 0.20 即 ±20%%）")
+    p_wc.add_argument("--sync-state", action="store_true", help="仅对 state.json 生效：将实测各章字数回写到 state.json")
+    p_wc.add_argument("--out", type=Path, default=None, help="完整统计明细落盘 JSON 路径")
+    p_wc.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -1522,6 +2114,69 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(res, ensure_ascii=False, indent=2))
             else:
                 _print_verify_report(res)
+            return 0 if res["passed"] else 2
+
+        if args.command == "embed-svg":
+            res = embed_svg_in_docx(
+                args.file,
+                args.svg,
+                args.out,
+                after_paragraph=args.after_paragraph,
+                replace_marker=args.replace_marker,
+                caption=args.caption,
+                width_cm=args.width_cm,
+                fallback_png_path=args.fallback_png,
+            )
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"=== SVG 矢量图已安全嵌入 DOCX: {Path(res['output_docx']).name} ===")
+                print(
+                    f"位置: {res['insert_mode']} | 尺寸: {res['width_cm']}cm × {res['height_cm']}cm | "
+                    f"媒体: {res['svg_member']} + {res['png_fallback_member']} ({res['fallback_source']})"
+                )
+                if res["caption_skipped_duplicate"]:
+                    print("  [提醒] 紧邻下方已存在同编号图题，已自动跳过重复插入。")
+                if res["fallback_source"] == "stdlib_placeholder":
+                    print(
+                        "  [提示] 已以 MS-ODRAWXML svgBlip 矢量嵌入（Word 2019+/Microsoft 365/LibreOffice 直接高清矢量显示）；"
+                        "如需兼容不支持 SVG 的旧版 WPS/Word 2016，可传 --fallback-png 传入 300 DPI PNG。"
+                    )
+            return 0
+
+        if args.command == "word-count":
+            res = check_word_count(
+                args.target,
+                target_words=args.target_words,
+                tolerance=args.tolerance,
+                sync_state=args.sync_state,
+            )
+            _write_out_if_requested(res, args.out)
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                status = "PASS（字数达标）" if res["passed"] else "ALERT（存在字数偏差超限）"
+                print(f"=== 字数配额门禁 ({res['mode']}): {status} ===")
+                if res["mode"] == "state_json":
+                    tgt_str = str(res["target_words"]) if res["target_words"] else "未设"
+                    dev_str = f" ({res['deviation_pct']:+.1f}%)" if res["deviation_pct"] is not None else ""
+                    print(f"全篇有效字数: {res['total_effective_words']}（汉字 {res['total_cjk_chars']} + 英文词 {res['total_en_words']}）| 目标: {tgt_str}{dev_str}")
+                    for ch in res["chapters"]:
+                        ct = str(ch["target_words"]) if ch["target_words"] else "-"
+                        cd = f" {ch['deviation_pct']:+.1f}%" if ch["deviation_pct"] is not None else ""
+                        print(f"  [{ch['status']:<5}] {ch['id']:<8} 实写={ch['effective_words']:<5} 配额={ct:<5}{cd} ({ch['file']})")
+                elif res["mode"] == "docx":
+                    print(
+                        f"正文有效字数: {res['body_effective_words']}（正文汉字 {res['body_cjk_chars']} / 全篇汉字 {res['total_cjk_chars']}）"
+                        + (f" | 目标: {res['target_words']} ({res['deviation_pct']:+.1f}%)" if res["target_words"] else "")
+                    )
+                else:
+                    print(
+                        f"文稿有效字数: {res['effective_words']}（汉字 {res['cjk_chars']} + 英文词 {res['en_words']}）"
+                        + (f" | 目标: {res['target_words']} ({res['deviation_pct']:+.1f}%)" if res["target_words"] else "")
+                    )
+                for a in res["alerts"]:
+                    print(f"  [字数预警] {a}")
             return 0 if res["passed"] else 2
 
     except Exception as exc:

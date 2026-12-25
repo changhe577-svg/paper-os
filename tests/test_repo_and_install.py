@@ -207,6 +207,8 @@ class TestRepoAndInstall(unittest.TestCase):
             ("docx_audit.py", ["inspect"]),
             ("docx_audit.py", ["scan"]),
             ("docx_audit.py", ["verify"]),
+            ("docx_audit.py", ["embed-svg"]),
+            ("docx_audit.py", ["word-count"]),
         ]
         for script_name, subcmd in cases:
             proc = subprocess.run(
@@ -222,6 +224,17 @@ class TestRepoAndInstall(unittest.TestCase):
                 f"{script_name} {' '.join(subcmd)} --help 失败: {proc.stderr}",
             )
             self.assertIn("usage:", proc.stdout.lower())
+
+    # --- Issue #4 #3/#4/#8: 组装规范、字数门禁与 state.json key_stats 约定 ---
+    def test_issue4_assembly_guide_word_gate_and_state_schema(self) -> None:
+        skill_md = (ROOT / "skills" / "paper-os" / "SKILL.md").read_text(encoding="utf-8")
+        ref04 = (ROOT / "skills" / "paper-os" / "references" / "04-drafting-and-voice.md").read_text(encoding="utf-8")
+        ref06 = (ROOT / "skills" / "paper-os" / "references" / "06-docx-and-defense.md").read_text(encoding="utf-8")
+        self.assertIn("key_stats", skill_md)
+        self.assertIn("target_words", skill_md)
+        self.assertIn("word-count", ref04)
+        self.assertIn("embed-svg", ref06)
+        self.assertTrue("组装" in ref06 and "表题" in ref06)
 
 
 if __name__ == "__main__":

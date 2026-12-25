@@ -697,8 +697,19 @@ def render_scatter(
         )
         parts.append(f'  <text x="{box_x + 8:.1f}" y="{box_y + 16:.1f}" font-size="11">{stat_line}</text>')
 
+    parts.append(
+        f'  <text x="{left + plot_w:.1f}" y="{height - 4}" text-anchor="end" font-size="10" fill="#6B7280">'
+        f'{escape(f"口径: 成对完整样本 n={len(points)}/{len(rows)}" if lang != "en" else f"Basis: pairwise complete n={len(points)}/{len(rows)}")}</text>'
+    )
     parts.append("</svg>")
-    return "\n".join(parts), {"kind": "scatter", "points": len(points), "pearson_r": r_val, "p_value": p_val}
+    return "\n".join(parts), {
+        "kind": "scatter",
+        "points": len(points),
+        "n_total": len(rows),
+        "sample_basis": f"pairwise_complete ({len(points)}/{len(rows)})",
+        "pearson_r": r_val,
+        "p_value": p_val,
+    }
 
 
 def _rdbu_color(r: float) -> tuple[str, str]:
@@ -850,10 +861,10 @@ def render_heatmap(
         ty = cb_y + frac * cb_h
         parts.append(f'  <text x="{cb_x + 20:.1f}" y="{ty + 4:.1f}" font-size="10.5">{lbl}</text>')
 
-    note = "注：* p<0.05, ** p<0.01, *** p<0.001（Pearson 双侧检验，RdBu_r 发散色阶）" if lang != "en" else "Note: * p<0.05, ** p<0.01, *** p<0.001 (two-tailed Pearson r, RdBu_r)"
+    note = f"注：* p<0.05, ** p<0.01, *** p<0.001（Pearson 成对完整样本口径, 总行数 N={len(rows)}, RdBu_r）" if lang != "en" else f"Note: * p<0.05, ** p<0.01, *** p<0.001 (pairwise Pearson r, N={len(rows)}, RdBu_r)"
     parts.append(f'  <text x="{width / 2:.1f}" y="{height - 10}" text-anchor="middle" font-size="10" fill="#6B7280">{escape(note)}</text>')
     parts.append("</svg>")
-    return "\n".join(parts), {"kind": "heatmap", "cols": cols, "full_matrix": full_matrix}
+    return "\n".join(parts), {"kind": "heatmap", "cols": cols, "n_total": len(rows), "sample_basis": "pairwise_complete", "full_matrix": full_matrix}
 
 
 def _add_common_args(p: argparse.ArgumentParser) -> None:
@@ -955,6 +966,8 @@ def main(argv: list[str] | None = None) -> int:
         sheet_tag = f", sheet={sheet_name}" if sheet_name else ""
         print(f"=== SVG 出版级科研图已生成: {args.out} ({args.width}x{args.height}, {enc}{sheet_tag}) ===")
         print(f"图型: {meta['kind']} | 摘要: {meta}")
+        if meta.get("sample_basis"):
+            print(f"[口径] {meta['sample_basis']}（请确认与正文统计表汇报的样本口径一致）")
         if meta.get("auto_points_overlaid"):
             print("[提示] 检测到最小分组样本量 n < 10，已自动在柱图上叠加原始样本散点（亦可改用 `strip` 抖动图）。")
         return 0

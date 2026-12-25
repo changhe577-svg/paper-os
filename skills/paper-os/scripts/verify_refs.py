@@ -45,7 +45,7 @@ W = f"{{{W_NS}}}"
 
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
-SCRIPT_VERSION = "3.2.0"
+SCRIPT_VERSION = "3.3.0"
 REPO_URL = "https://github.com/changhe577-svg/paper-os"
 USER_AGENT = f"paper-os/{SCRIPT_VERSION} ({REPO_URL})"
 
@@ -892,6 +892,7 @@ def import_bibliography_file(path: Path, style: str = "gbt7714") -> dict[str, An
         "complete_count": len(items) - incomplete_count,
         "incomplete_count": incomplete_count,
         "duplicates": duplicates,
+        "audit_scope_notice": "本审计仅查字段完整性与去重，不核验文献真伪；中文文献真伪请在知网（CNKI）等原始数据库核对，含 DOI 外文文献请另跑 check-doi 核真。",
         "items": items,
     }
 
@@ -1180,7 +1181,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_doi.add_argument("--mailto", default=None, help="可选：传入你自己的邮箱以进入 Crossref 礼貌池（默认不发送任何个人邮箱，也可设 PAPER_OS_MAILTO）")
     p_doi.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
 
-    p_search = sub.add_parser("search-title", help="通过 OpenAlex（限流时自动降级 Crossref）按标题检索真实文献候选")
+    p_search = sub.add_parser(
+        "search-title",
+        help="精确题名检索（适用已知完整论文标题核验 DOI，不适用宽泛主题关键词探索；OpenAlex 限流时自动降级 Crossref 重排）",
+        description="精确题名检索：输入已知完整或近完整论文标题以反查真实 DOI 与书目字段（不适用于宽泛主题关键词探索；宽泛检索请先用布尔检索式在知网/Scholar 筛选后再导入 .bib/.ris 或运行 check-doi）。",
+    )
     p_search.add_argument("title", help="论文标题关键词")
     p_search.add_argument("--limit", type=int, default=3, help="返回候选上限（默认 3）")
     p_search.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
@@ -1199,7 +1204,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fmt.add_argument("json_file", type=Path, help="包含文献对象数组的 JSON 文件")
     p_fmt.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
 
-    p_imp = sub.add_parser("import-bib", help="离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计完整性")
+    p_imp = sub.add_parser("import-bib", help="离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段完整性（不核验文献真伪）")
     p_imp.add_argument("bib_file", type=Path, help="输入的 .bib 或 .ris 题录文件（支持 UTF-8 / GB18030）")
     p_imp.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
     p_imp.add_argument("--out", type=Path, default=None, help="完整结构化题录与审计明细落盘 JSON 路径")
@@ -1248,7 +1253,8 @@ def main(argv: list[str] | None = None) -> int:
             src_label = "Crossref（OpenAlex 限流自动降级）" if res.get("source") == "crossref_fallback" else "OpenAlex"
             print(f"=== {src_label} 候选检索: \"{res['query']}\" (Top {res['count']}) ===")
             if res.get("low_match_warning"):
-                print(f"  [!] {res['low_match_warning']}")
+                print(f"  [警告 · 非精确匹配] {res['low_match_warning']}")
+                print("  [提示] search-title 仅适用于精确题名反查 DOI；宽泛主题探索请先在知网/Scholar 检索筛选后导入 .bib/.ris。")
             for c in res["candidates"]:
                 sim_pct = int(round(c.get("title_similarity", 0.0) * 100))
                 low_tag = " [匹配度偏低·勿直接引用]" if c.get("low_match") else ""
@@ -1308,6 +1314,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  {it['formatted']}{miss_tag}")
             for dup in res["duplicates"]:
                 print(f"  [重复提醒] 第 {dup['index']} 条与第 {dup['duplicate_of']} 条疑似重复: {dup['title'][:50]}")
+            print(f"  [注意] {res['audit_scope_notice']}")
             return 0 if (res["incomplete_count"] == 0 and not res["duplicates"]) else 2
 
     except Exception as exc:

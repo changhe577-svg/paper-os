@@ -541,6 +541,15 @@ class TestVerifyRefs(unittest.TestCase):
         self.assertEqual(r_bib.returncode, 0, r_bib.stdout + r_bib.stderr)
         self.assertIn("管理世界, 2024(4): 45-58.", r_bib.stdout)
         self.assertIn("[D]. 清华大学, 2023.", r_bib.stdout)
+        # Issue #4 #6: import-bib 必须显式提示仅审字段完整性、不核验文献真伪
+        self.assertIn("不核验文献真伪", r_bib.stdout)
+        bib_data = json.loads(out_bib.read_text(encoding="utf-8"))
+        self.assertIn("不核验文献真伪", bib_data.get("audit_scope_notice", ""))
+
+        # Issue #4 #5: search-title --help 须明确其精确题名检索定位
+        r_st_help = run_cli("search-title", "--help")
+        self.assertEqual(r_st_help.returncode, 0)
+        self.assertIn("精确题名", r_st_help.stdout)
 
         # RIS（GB18030 中文编码，含 1 条完整 + 1 条缺年份 + 1 条重复题录）
         ris_text = "\n".join(

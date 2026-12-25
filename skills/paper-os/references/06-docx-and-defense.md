@@ -16,7 +16,26 @@
 
 ---
 
-## 二、OOXML Run 级原地精修双路径
+## 二、Stage 4 草稿组装进学校模板规范 & SVG 矢量图嵌入
+
+当需要将 `drafts/ch01.md..chXX.md` 组装进学校空白 `.docx` 模板（形成后续精修的 `orig.docx` 基线）时，按以下顺序与防重号规则执行：
+
+1. **标准组装顺序**：复制模板保留封面/原创性声明/目录/页眉页脚与所有 `<w:sectPr>` → 清理示例正文（绝不删分节符）→ 写入各章正文与三线表 → 用 `docx_audit.py embed-svg` 嵌入 Stage 3 矢量图 → 写入参考文献节（独立 `Heading 1` 标题「参考文献」+ 悬挂缩进条目）与致谢节 → 立即运行 `inspect` 与 `verify_refs.py audit-docx` 确认零重号跳号。
+2. **标题与样式映射**：`#` → `Heading 1`（章）、`##` → `Heading 2`（节）、`###` → `Heading 3`（小节）；正文沿用模板样式（常见宋体小四 + Times New Roman、20–22pt 行距、首行缩进 2 字符）。
+3. **图题 / 表题单一真源铁律（杜绝重复编号）**：
+   - 若 Markdown 草稿中**已包含** `表 3-1 ...` 或 `图 3-1 ...` 独立行，组装脚本与 `embed-svg` **禁止再传 `--caption` 或重复生成题注**；若草稿仅留 `【插图：图1】` 占位行，则统一由 `embed-svg --replace-marker "【插图：图1】" --caption "图 1 ..."` 一次落位。
+   - **位置铁律**：表题置于表格上方（加 `keepNext` 防与表分离），图题置于图片下方居中。
+4. **三线表转 Word 表格**：仅留顶线（`1.5pt / sz="12"`）、表头底线（`0.75pt / sz="6"`）、底线（`1.5pt / sz="12"`），全部竖线与内部横线设 `val="none"`；表头加 `<w:tblHeader/>`，数据行加 `<w:cantSplit/>`。
+5. **零依赖 SVG 矢量图安全嵌入 Word（解决 `python-docx` 不支持 SVG）**：
+   ```bash
+   python scripts/docx_audit.py embed-svg assembled.docx paper_workspace/03_figures/fig1_bar.svg \
+     --replace-marker "【插图：图1】" --caption "图 1 不同渠道复购意愿对比" --width-cm 14.0 --out assembled_with_fig1.docx
+   ```
+   > 内部按 MS-ODRAWXML 规范以 `asvg:svgBlip` 矢量扩展 + 合法 PNG 兜底打包（Word 2019+/Microsoft 365/LibreOffice 直接高清矢量渲染）；如需兼容不支持 SVG 的旧版 WPS/Word 2016，传入 `--fallback-png chart_300dpi.png` 即可全兼容。
+
+---
+
+## 三、OOXML Run 级原地精修双路径
 
 ### 路径 A：已安装 `python-docx` 时（首选）
 严禁直接 `p.text = "..."`（会破坏局部字体、图片、公式、域代码与脚注引用）。必须先跳过含受保护节点（`drawing`/`pict`/`oMath`/`oMathPara`/`fldChar`/`instrText`/`footnoteReference`/`endnoteReference`）的段落，仅在纯文本段落首个有效 `run` 上原地写入：
@@ -80,11 +99,11 @@ def patch_docx_paragraphs_stdlib(src_docx: str, dst_docx: str, replacements: dic
 ```
 
 ### 从零新建 `.docx`（无现成模板时）
-优先按高校默认规范排版：A4 纸张、宋体小四正文 + Times New Roman 数字英文、1.5 倍或固定值 20–22pt 行距、首行缩进 2 字符；所有表格设为无竖线三线表并加 `<w:cantSplit/>` + `<w:tblHeader/>` 防止跨页断行；如宿主已装 `docx` 技能可联动生成。
+参照第二节标题/三线表/图题规范排版，并运行 `docx_audit.py word-count "<终稿.docx>" --target-words <目标字数>` 核查正文有效汉字数；如宿主已装 `docx` 技能可联动生成。
 
 ---
 
-## 三、终稿自动化双验收与视觉抽查
+## 四、终稿自动化双验收与视觉抽查
 
 ```bash
 # 1. 结构零破坏 + 默认锁段（封面/标题/参考文献/致谢）+ 内容对齐 + 分级占位符核验 + 数字守恒 + 图表引用 + AI 痕迹前后对比
@@ -102,7 +121,7 @@ python scripts/verify_refs.py audit-docx "<终稿.docx>"
 
 ---
 
-## 四、终稿交付包与答辩反制卡
+## 五、终稿交付包与答辩反制卡
 
 标准交付四件套（对照清单与答辩卡不混入正式提交压缩包）：
 1. `<论文名>_终稿可提交版.docx`（及可选高清图表目录）

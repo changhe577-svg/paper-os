@@ -500,6 +500,62 @@ class TestProfileData(unittest.TestCase):
         self.assertNotEqual(bad_rng.returncode, 0)
         self.assertIn("scale-range", bad_rng.stderr)
 
+    # --- Issue #4 #2 & #7: --export-dims 导出维度分直连 render_chart，且 r/n 口径严格一致 ---
+    def test_export_dims_feeds_render_chart_with_consistent_r(self) -> None:
+        rows = ["序号,分组,A1,A2,A3,B1,B2"]
+        base = [1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 2, 3, 4, 5, 3, 4, 2, 5, 1, 4]
+        for i, v in enumerate(base, 1):
+            g = "实验组" if i % 2 == 0 else "对照组"
+            a1 = "" if i == 1 else str(v)  # 制造 1 条缺失行，检验 listwise/pairwise 口径一致性
+            a2 = str(max(1, min(5, v + (0 if i % 3 else 1))))
+            a3 = str(6 - v)  # 反向题
+            b1 = str(max(1, min(5, v + (0 if i % 4 else -1))))
+            b2 = str(v)
+            rows.append(f"{i},{g},{a1},{a2},{a3},{b1},{b2}")
+        csv_path = self.tmp_dir / "dims_src.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8-sig")
+        dims_csv = self.tmp_dir / "dims_out.csv"
+
+        r_prof = run_cli(
+            str(csv_path),
+            "--group", "分组",
+            "--scale", "主播互动=A1,A2,-A3",
+            "--scale", "购买意愿=B1,B2",
+            "--export-dims", str(dims_csv),
+            "--json",
+        )
+        self.assertEqual(r_prof.returncode, 0, r_prof.stdout + r_prof.stderr)
+        self.assertTrue(dims_csv.is_file())
+        pd = json.loads(r_prof.stdout)
+        self.assertEqual(pd["exported_dims"]["columns"], ["主播互动", "购买意愿"])
+        self.assertEqual(pd["exported_dims"]["basis"], "listwise_complete_per_scale")
+        expected_r = pd["reliability"]["scale_correlations"][0]["pearson_r"]
+        expected_n = pd["reliability"]["scale_correlations"][0]["n_pair"]
+        self.assertEqual(expected_n, 19)
+
+        # 不传 --scale 却传 --export-dims 必须报错提示
+        r_no_scale = run_cli(str(csv_path), "--export-dims", str(self.tmp_dir / "fail.csv"))
+        self.assertNotEqual(r_no_scale.returncode, 0)
+        self.assertIn("--scale", r_no_scale.stderr)
+
+        # 直接用 dims.csv 喂给 render_chart.py scatter，断言 r 与 n 与 profile_data 完全一致
+        chart_py = ROOT / "skills" / "paper-os" / "scripts" / "render_chart.py"
+        out_svg = self.tmp_dir / "dim_scatter.svg"
+        r_chart = subprocess.run(
+            [
+                sys.executable, "-B", str(chart_py),
+                "scatter", str(dims_csv),
+                "--x", "主播互动", "--y", "购买意愿", "--hue", "分组",
+                "--out", str(out_svg),
+            ],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(r_chart.returncode, 0, r_chart.stdout + r_chart.stderr)
+        svg_txt = out_svg.read_text(encoding="utf-8")
+        self.assertIn(f"n = {expected_n}", svg_txt)
+        self.assertIn(f"r = {expected_r:.3f}", svg_txt)
+        self.assertIn("口径", r_chart.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

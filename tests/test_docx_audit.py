@@ -490,6 +490,134 @@ class TestDocxAudit(unittest.TestCase):
         ver = run_cli("verify", str(orig), str(patched), "--allowed-paragraphs", "1")
         self.assertEqual(ver.returncode, 0, ver.stdout)
 
+    # --- Issue #4 #1: 纯标准库 embed-svg 将 SVG（含 svgBlip + 合法 PNG 兜底）安全嵌入 .docx ---
+    def test_embed_svg_into_docx_and_verify_pass(self) -> None:
+        orig_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>实证研究示例</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，不同渠道复购意愿存在显著差异，均值由 3.1 升至 4.1。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>【插图：图1】</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        orig = self.tmp_dir / "embed_orig.docx"
+        build_sample_docx(orig, orig_body, include_footer=True)
+
+        svg_path = self.tmp_dir / "chart.svg"
+        svg_path.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="460" viewBox="0 0 720 460">'
+            '<rect width="720" height="460" fill="#FFFFFF"/>'
+            '<rect x="100" y="100" width="200" height="260" fill="#0072B2"/>'
+            "</svg>",
+            encoding="utf-8",
+        )
+        embedded = self.tmp_dir / "with_svg.docx"
+        r_emb = run_cli(
+            "embed-svg", str(orig), str(svg_path),
+            "--replace-marker", "【插图：图1】",
+            "--caption", "图 1 不同渠道复购意愿对比",
+            "--width-cm", "13.5",
+            "--out", str(embedded),
+        )
+        self.assertEqual(r_emb.returncode, 0, r_emb.stdout + r_emb.stderr)
+        self.assertTrue(embedded.is_file())
+
+        # 检查 OOXML 完整性：SVG + 合法 PNG 头 + svgBlip + Content_Types + rels + 页眉页脚保留
+        with zipfile.ZipFile(embedded, "r") as zf:
+            names = set(zf.namelist())
+            svgs = [n for n in names if n.startswith("word/media/") and n.endswith(".svg")]
+            pngs = [n for n in names if n.startswith("word/media/") and n.endswith(".png") and n != "word/media/image1.png"]
+            self.assertEqual(len(svgs), 1)
+            self.assertEqual(len(pngs), 1)
+            self.assertTrue(zf.read(pngs[0]).startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertIn("word/header1.xml", names)
+            self.assertIn("word/footer1.xml", names)
+            ct_xml = zf.read("[Content_Types].xml").decode("utf-8")
+            self.assertIn("image/svg+xml", ct_xml)
+            self.assertIn("image/png", ct_xml)
+            rels_xml = zf.read("word/_rels/document.xml.rels").decode("utf-8")
+            self.assertIn(svgs[0].replace("word/", ""), rels_xml)
+            self.assertIn(pngs[0].replace("word/", ""), rels_xml)
+            doc_xml = zf.read("word/document.xml").decode("utf-8")
+            self.assertIn("svgBlip", doc_xml)
+            self.assertNotIn("【插图：图1】", doc_xml)
+
+        # inspect 应识别出嵌入图形、保护节点与图题 1，且无图表异常
+        r_ins = run_cli("inspect", str(embedded), "--json")
+        self.assertEqual(r_ins.returncode, 0, r_ins.stderr)
+        ins_d = json.loads(r_ins.stdout)
+        self.assertGreaterEqual(ins_d["summary"]["embedded_drawings_count"], 1)
+        self.assertEqual(ins_d["figure_table_audit"]["issues"], [])
+        self.assertEqual(ins_d["figure_table_audit"]["figure_captions"], ["1"])
+
+        # 对嵌图后的文稿做局部润色后 verify 必须 PASS
+        r_ver = run_cli("verify", str(embedded), str(embedded), "--json")
+        self.assertEqual(r_ver.returncode, 0, r_ver.stdout + r_ver.stderr)
+        self.assertTrue(json.loads(r_ver.stdout)["passed"])
+
+    # --- Issue #4 #4: Stage 4 state.json 分章字数配额门禁 + .docx 字数门禁 + scan 字数展示 ---
+    def test_word_count_gate_for_state_json_and_docx(self) -> None:
+        ws = self.tmp_dir / "paper_workspace"
+        drafts = ws / "drafts"
+        drafts.mkdir(parents=True)
+        (drafts / "ch01.md").write_text("# 第一章 引言\n\n" + "直播电商主播互动性研究背景与问题。" * 100, encoding="utf-8")
+        (drafts / "ch02.md").write_text("# 第二章 实证分析\n\n" + "数据结果表明存在显著正向影响。" * 60, encoding="utf-8")
+        state_file = ws / "state.json"
+        state_file.write_text(
+            json.dumps(
+                {
+                    "title": "模拟本科论文",
+                    "target_words": 8000,
+                    "chapters": [
+                        {"id": "ch01", "file": "drafts/ch01.md", "target_words": 2000, "words": 0},
+                        {"id": "ch02", "file": "drafts/ch02.md", "target_words": 4000, "words": 0},
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # 总字数约 2400 << 8000（偏差 > 20%）必须返回退出码 2 并列出偏差
+        r_fail = run_cli("word-count", str(state_file), "--json")
+        self.assertEqual(r_fail.returncode, 2, r_fail.stdout + r_fail.stderr)
+        wd = json.loads(r_fail.stdout)
+        self.assertFalse(wd["passed"])
+        self.assertTrue(any("ch02" in a or "总字数" in a for a in wd["alerts"]))
+
+        # 调整目标配额到实写附近（±20% 内）则 PASS 并支持 --sync-state 回写 words
+        state_ok = ws / "state_ok.json"
+        state_ok.write_text(
+            json.dumps(
+                {
+                    "title": "模拟本科论文",
+                    "target_words": 2500,
+                    "chapters": [
+                        {"id": "ch01", "file": "drafts/ch01.md", "target_words": 1600, "words": 0},
+                        {"id": "ch02", "file": "drafts/ch02.md", "target_words": 900, "words": 0},
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        r_ok = run_cli("word-count", str(state_ok), "--sync-state", "--json")
+        self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+        synced = json.loads(state_ok.read_text(encoding="utf-8"))
+        self.assertGreater(synced["chapters"][0]["words"], 1400)
+
+        # 直接对 .docx 跑字数门禁
+        orig, _ = self._create_pair()
+        r_doc_wc = run_cli("word-count", str(orig), "--target-words", "8000", "--json")
+        self.assertEqual(r_doc_wc.returncode, 2, r_doc_wc.stdout + r_doc_wc.stderr)
+        dd = json.loads(r_doc_wc.stdout)
+        self.assertFalse(dd["passed"])
+        self.assertIn("body_cjk_chars", dd)
+
+        # scan 文本输出也包含字数信息
+        r_scan_txt = run_cli("scan", str(orig))
+        self.assertEqual(r_scan_txt.returncode, 0)
+        self.assertIn("汉字", r_scan_txt.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@ name: paper-os
 description: 覆盖中英文学术论文、毕业论文、开题报告与实训研究报告从 0 到 1 全流程的一体化工作台。集选题聚焦、文献真伪核验（GB/T 7714 / APA 7）、反防御性论证大纲、数据剖析与出版级科研图表/技术路线图/三线表、分章写作、三视角模拟盲审、18 类分层去 AI 味、零格式破坏 Word（.docx）模板原地精修与答辩反制卡于一体。内置低上下文防膨胀状态机与 4 个零依赖 Python（≥ 3.10）工程脚本，支持从 0 起步或任意阶段中途切入。
 license: MIT
 metadata:
-  version: "3.2.0"
+  version: "3.3.0"
 ---
 
 # Paper OS · 论文从 0 到 1 全流程工作台
@@ -39,7 +39,7 @@ metadata:
 | **Stage 1 · 选题与文献** | 还没定题、开题、查文献、核对 DOI/格式 | [01-research-and-citations.md](./references/01-research-and-citations.md) | [verify_refs.py](./scripts/verify_refs.py) | `01_topic_and_refs.md` | **必须确认** |
 | **Stage 2 · 大纲与论证** | 列大纲、规划章节、重构故事线、防防御性写作 | [02-outline-and-argument.md](./references/02-outline-and-argument.md) | — | `02_outline_blueprint.md` | **必须确认** |
 | **Stage 3 · 数据与图表** | 给 CSV/XLSX 剖析信度、画科研图、画路线图、做三线表 | [03-figures-and-tables.md](./references/03-figures-and-tables.md) | [profile_data.py](./scripts/profile_data.py) + [render_chart.py](./scripts/render_chart.py) | `03_figures/` + 矢量图表与清单 | 推荐确认 |
-| **Stage 4 · 分章撰写** | 写引言/方法/实证/讨论/结论、写中英双语摘要 | [04-drafting-and-voice.md](./references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` | 按章抽检 |
+| **Stage 4 · 分章撰写** | 写引言/方法/实证/讨论/结论、写中英双语摘要 | [04-drafting-and-voice.md](./references/04-drafting-and-voice.md) | [docx_audit.py](./scripts/docx_audit.py) | `drafts/ch01.md..chXX.md` | 字数门禁+抽检 |
 | **Stage 5 · 盲审与去AI** | 模拟审稿、改审稿意见、降 AIGC、学术去 AI 味 | [05-review-and-de-ai.md](./references/05-review-and-de-ai.md) | [docx_audit.py](./scripts/docx_audit.py) | `05_review_report.md` | **必须确认** |
 | **Stage 6 · Word终稿与答辩** | 改学校 `.docx` 模板、终稿双验收、做答辩 PPT/讲稿 | [06-docx-and-defense.md](./references/06-docx-and-defense.md) | [docx_audit.py](./scripts/docx_audit.py) + [verify_refs.py](./scripts/verify_refs.py) | `终稿.docx` + 对照清单 + 答辩反制卡 | 最终交付 |
 
@@ -58,9 +58,11 @@ metadata:
   "citation_style": "GB/T 7714-2015 | APA 7.0 | IEEE",
   "register": "A_academic | B_lab_report | C_business_proposal",
   "current_stage": "Stage 1",
+  "target_words": 8000,
   "rq": ["核心研究问题 1"],
   "template_docx": "",
-  "chapters": [{"id": "ch01", "file": "drafts/ch01.md", "status": "pending", "words": 0}],
+  "key_stats": {"n_valid": 0, "sample_basis": "", "alpha": {}, "correlations": []},
+  "chapters": [{"id": "ch01", "file": "drafts/ch01.md", "status": "pending", "target_words": 1500, "words": 0}],
   "placeholders": ["【待填：...】"]
 }
 ```

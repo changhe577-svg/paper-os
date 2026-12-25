@@ -49,10 +49,10 @@
 python scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714 --mailto you@example.edu
 python scripts/verify_refs.py check-doi --file refs_doi.txt --style gbt7714 --out paper_workspace/refs_verified.json
 
-# 2. 按标题检索匹配候选真实文献（OpenAlex 429 自动降级 Crossref 书目重排 + 低匹配告警）
+# 2. 精确题名检索（仅适用已知完整/近完整标题反查 DOI，不适用宽泛主题关键词探索；429 自动降级 Crossref 重排 + 低匹配醒目警告）
 python scripts/verify_refs.py search-title "Attention Is All You Need" --style apa7 --mailto you@example.edu
 
-# 3. 离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段完整性与去重（中文无 DOI 首选）
+# 3. 离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段完整性与去重（注意：仅查字段完整性，不核验文献真伪；中文真伪须在知网原文核对）
 python scripts/verify_refs.py import-bib cnki_export.ris --style gbt7714 --out paper_workspace/refs_imported.json
 
 # 4. 离线核对已有 .docx 的顺序编码 [1] 或 APA 著者-出版年引用与文末参考文献一致性（零联网）
