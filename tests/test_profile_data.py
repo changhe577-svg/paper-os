@@ -217,6 +217,26 @@ class TestProfileData(unittest.TestCase):
         r_miss = run_cli(str(all_missing))
         self.assertNotEqual(r_miss.returncode, 0)
 
+        # 含有效序号/元数据列但所有分析/数据列全缺失 -> 仍必须报错非零（#5 复测打回场景）
+        all_missing_with_id = self.tmp_dir / "all_missing_with_id.csv"
+        all_missing_with_id.write_text(
+            "序号,所用时间,分组,得分\n1,60秒,NA,--\n2,70秒,,缺失\n3,80秒,null,N/A\n",
+            encoding="utf-8",
+        )
+        r_miss_id = run_cli(str(all_missing_with_id))
+        self.assertNotEqual(r_miss_id.returncode, 0)
+
+        # 仅个别数据列全缺失、其他数据列正常 -> 允许退出码 0 并警告保留
+        partial_missing = self.tmp_dir / "partial_missing.csv"
+        partial_missing.write_text(
+            "序号,空列,得分\n1,NA,80\n2,,85\n3,--,90\n",
+            encoding="utf-8",
+        )
+        r_partial = run_cli(str(partial_missing), "--json")
+        self.assertEqual(r_partial.returncode, 0, r_partial.stderr)
+        dp = json.loads(r_partial.stdout)
+        self.assertTrue(any("空列" in w and "缺失" in w for w in dp["warnings"]))
+
     # --- Issue #6: Likert 数值/文本量表不报 IQR 离群并自动编码 ---
     def test_likert_numeric_and_text_scales(self) -> None:
         rows = ["Q1_满意,Q2_态度"]

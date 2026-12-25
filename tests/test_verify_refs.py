@@ -55,6 +55,7 @@ class _MockState:
         self.flaky_hits = 0
         self.always_429_hits = 0
         self.last_openalex_query: dict[str, list[str]] = {}
+        self.last_crossref_search_query: dict[str, list[str]] = {}
         self.last_user_agent: str = ""
 
 
@@ -132,11 +133,35 @@ def _make_handler(state: _MockState):
                     },
                 )
             elif parsed.path == "/crossref_search":
+                state.last_crossref_search_query = qs
+                # 故意把干扰论文排在前两位、把精确匹配的 E-S-QUAL 放第 3 位，验证本地相似度重排
                 self._send_json(
                     200,
                     {
                         "message": {
                             "items": [
+                                {
+                                    "DOI": "10.1016/j.giq.2011.08.011",
+                                    "title": ["e-GovQual: A multiple-item scale for assessing e-government service quality"],
+                                    "author": [{"family": "Papadomichelaki", "given": "X."}],
+                                    "container-title": ["Government Information Quarterly"],
+                                    "published-print": {"date-parts": [[2012, 1]]},
+                                    "volume": "29",
+                                    "issue": "1",
+                                    "page": "98-109",
+                                    "is-referenced-by-count": 600,
+                                },
+                                {
+                                    "DOI": "10.1108/09564231211208952",
+                                    "title": ["EXQ: a multiple-item scale for assessing service experience"],
+                                    "author": [{"family": "Klaus", "given": "P."}],
+                                    "container-title": ["Journal of Service Management"],
+                                    "published-print": {"date-parts": [[2012, 3]]},
+                                    "volume": "23",
+                                    "issue": "1",
+                                    "page": "5-33",
+                                    "is-referenced-by-count": 900,
+                                },
                                 {
                                     "DOI": "10.1177/1094670504271156",
                                     "title": ["E-S-QUAL"],
@@ -152,6 +177,24 @@ def _make_handler(state: _MockState):
                                     "issue": "3",
                                     "page": "213-233",
                                     "is-referenced-by-count": 4800,
+                                },
+                            ]
+                        }
+                    },
+                )
+            elif parsed.path == "/crossref_low_match":
+                self._send_json(
+                    200,
+                    {
+                        "message": {
+                            "items": [
+                                {
+                                    "DOI": "10.9999/unrelated-1",
+                                    "title": ["Completely Unrelated Quantum Mechanics Review"],
+                                    "author": [{"family": "Doe", "given": "Jane"}],
+                                    "container-title": ["Physics Today"],
+                                    "published-print": {"date-parts": [[2020, 1]]},
+                                    "is-referenced-by-count": 10,
                                 }
                             ]
                         }
@@ -255,15 +298,30 @@ class TestVerifyRefs(unittest.TestCase):
         self.assertGreaterEqual(self.state.always_429_hits, 4)  # 初次 + 3 次重试
         self.assertIn("check-doi", r_fail.stderr)
 
-        # 3) 持续 429 且配置 Crossref 降级时自动降级成功
+        # 3) 持续 429 且配置 Crossref 降级时：走 query.bibliographic + 相似度重排把真论文排到 #1
         cr_fb = f"http://{self.host}:{self.port}/crossref_search"
+        out_fb = self.tmp_dir / "cr_fb.json"
         r_fb = run_cli(
-            "search-title", "E-S-QUAL", "--style", "gbt7714",
-            "--api-base", fail_base, "--fallback-api-base", cr_fb,
+            "search-title", "E-S-QUAL A multiple-item scale for assessing electronic service quality",
+            "--limit", "2", "--style", "gbt7714",
+            "--api-base", fail_base, "--fallback-api-base", cr_fb, "--out", str(out_fb),
         )
         self.assertEqual(r_fb.returncode, 0, r_fb.stdout + r_fb.stderr)
         self.assertIn("Crossref", r_fb.stdout)
-        self.assertIn("Parasuraman A, Zeithaml V A, Malhotra A.", r_fb.stdout)
+        self.assertIn("query.bibliographic", self.state.last_crossref_search_query)
+        fb_data = json.loads(out_fb.read_text(encoding="utf-8"))
+        self.assertEqual(fb_data["candidates"][0]["meta"]["doi"], "10.1177/1094670504271156")
+        self.assertGreaterEqual(fb_data["candidates"][0]["title_similarity"], 0.95)
+
+        # 4) 候选与检索题名相似度过低时必须输出低匹配度警告，防止用户误引
+        cr_low = f"http://{self.host}:{self.port}/crossref_low_match"
+        r_low = run_cli(
+            "search-title", "E-S-QUAL A multiple-item scale for assessing electronic service quality",
+            "--api-base", fail_base, "--fallback-api-base", cr_low,
+        )
+        self.assertEqual(r_low.returncode, 0, r_low.stderr)
+        self.assertIn("低匹配度", r_low.stdout)
+        self.assertIn("勿直接引用", r_low.stdout)
 
     def test_search_title_and_format_styles(self) -> None:
         base = f"http://{self.host}:{self.port}/openalex"
@@ -397,6 +455,35 @@ class TestVerifyRefs(unittest.TestCase):
             ],
         )
         self.assertEqual(run_cli("audit-docx", str(apa_no_refs)).returncode, 2)
+
+        # 参考文献标题带尾随冒号「参考文献：」/「References:」（含无 Heading 样式独立行）仍能正确识别
+        apa_colon = self.tmp_dir / "apa_colon.docx"
+        make_docx(
+            apa_colon,
+            [
+                ("Heading1", "1 引言"),
+                ("", "服务质量评价已有成熟量表 (Parasuraman et al., 2005)。"),
+                ("Heading1", "参考文献："),
+                ("", "Parasuraman, A., Zeithaml, V. A., & Malhotra, A. (2005). E-S-QUAL. JSR, 7(3), 213-233."),
+            ],
+        )
+        out_colon = self.tmp_dir / "apa_colon.json"
+        r_col = run_cli("audit-docx", str(apa_colon), "--out", str(out_colon))
+        self.assertEqual(r_col.returncode, 0, r_col.stdout + r_col.stderr)
+        dc = json.loads(out_colon.read_text(encoding="utf-8"))
+        self.assertEqual(dc["summary"]["references_listed"], 1)
+
+        # 无 Heading 样式的独立短行「References:」也能识别
+        apa_plain_heading = self.tmp_dir / "apa_plain_heading.docx"
+        make_docx(
+            apa_plain_heading,
+            [
+                ("", "服务质量研究 (Parasuraman et al., 2005)。"),
+                ("", "References:"),
+                ("", "Parasuraman, A. (2005). E-S-QUAL. JSR, 7(3), 213-233."),
+            ],
+        )
+        self.assertEqual(run_cli("audit-docx", str(apa_plain_heading)).returncode, 0)
 
 
 if __name__ == "__main__":

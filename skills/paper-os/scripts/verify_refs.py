@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -42,6 +43,9 @@ USER_AGENT = f"paper-os/3.0.1 (https://github.com/changhe577-svg/paper-os; mailt
 INLINE_CITE_BRACKET_RE = re.compile(r"\[(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,，]\s*\d+(?:\s*[-–—]\s*\d+)?)*)\]")
 # 识别文末参考文献行首编号，如 [1] ... 或 1. ...
 REF_LINE_NUM_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)\.)\s+\S")
+# 识别参考文献节标题（容忍尾随中英文冒号与中文间距）
+REF_SECTION_HEADING_RE = re.compile(r"^(?:参\s*考\s*文\s*献|References?)\s*[:：]?\s*$", re.IGNORECASE)
+LOW_MATCH_THRESHOLD = 0.55
 
 # APA 著者-出版年识别正则
 PAREN_GROUP_RE = re.compile(r"[（(]([^()（）\n]{4,160})[)）]")
@@ -429,6 +433,99 @@ def _openalex_name_to_structured(display_name: str) -> dict[str, str]:
     return {"family": parts[-1], "given": " ".join(parts[:-1])}
 
 
+def _normalize_title_for_match(text: str) -> str:
+    s = re.sub(r"[:：\-–—‐,/()（）\[\].?!，。；！？\"'“”‘’]+", " ", text.lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokenize_title(norm_text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", norm_text)
+
+
+def _title_similarity(query: str, title: str) -> float:
+    nq = _normalize_title_for_match(query)
+    nt = _normalize_title_for_match(title)
+    if not nq or not nt:
+        return 0.0
+    if nq == nt:
+        return 1.0
+
+    q_toks = _tokenize_title(nq)
+    t_toks = _tokenize_title(nt)
+    if not q_toks or not t_toks:
+        return round(difflib.SequenceMatcher(None, nq, nt).ratio(), 3)
+
+    q_set, t_set = set(q_toks), set(t_toks)
+    inter = len(q_set & t_set)
+    prec = inter / len(t_set)
+    rec = inter / len(q_set)
+    token_f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+    seq_ratio = difflib.SequenceMatcher(None, nq, nt).ratio()
+    score = 0.55 * token_f1 + 0.30 * seq_ratio + 0.15 * rec
+
+    # 当用户仅输入简短主标题（如 "E-S-QUAL"）且候选完整包含该短语时给予合理保底
+    if len(nq) >= 4 and (nq in nt):
+        score = max(score, 0.72 + 0.25 * seq_ratio)
+    return round(min(1.0, score), 3)
+
+
+def _rerank_candidates(
+    query: str,
+    raw_candidates: list[dict[str, Any]],
+    limit: int,
+    style: str,
+) -> tuple[list[dict[str, Any]], str]:
+    scored: list[dict[str, Any]] = []
+    for cand in raw_candidates:
+        meta = cand["meta"]
+        sim = _title_similarity(query, str(meta.get("title") or ""))
+        scored.append(
+            {
+                "cited_by_count": int(cand.get("cited_by_count") or 0),
+                "title_similarity": sim,
+                "low_match": sim < LOW_MATCH_THRESHOLD,
+                "meta": meta,
+            }
+        )
+
+    # 以题名相似度为主导排序（按 0.03 分桶，相近匹配度下再以被引数破平局）
+    scored.sort(
+        key=lambda x: (
+            int(x["title_similarity"] >= 0.90),
+            round(x["title_similarity"] / 0.03),
+            x["title_similarity"],
+            x["cited_by_count"],
+        ),
+        reverse=True,
+    )
+
+    top_items: list[dict[str, Any]] = []
+    for idx, item in enumerate(scored[:limit], 1):
+        meta = item["meta"]
+        top_items.append(
+            {
+                "rank": idx,
+                "cited_by_count": item["cited_by_count"],
+                "title_similarity": item["title_similarity"],
+                "low_match": item["low_match"],
+                "meta": meta,
+                "formatted": format_citation(meta, style=style, index=idx),
+                "missing_fields": detect_missing_fields(meta),
+            }
+        )
+
+    warning = ""
+    if not top_items:
+        warning = "[低匹配度警告] 未检索到任何候选文献，请核对题名或改用 `check-doi`。"
+    elif top_items[0]["title_similarity"] < LOW_MATCH_THRESHOLD:
+        best_pct = int(round(top_items[0]["title_similarity"] * 100))
+        warning = (
+            f"[低匹配度警告] 候选与检索题名匹配度过低（最高仅 {best_pct}% < {int(LOW_MATCH_THRESHOLD * 100)}%），"
+            "疑似非目标文献，勿直接引用；请核对完整题名或改用 `check-doi`。"
+        )
+    return top_items, warning
+
+
 def search_by_title(
     query: str,
     limit: int,
@@ -440,7 +537,8 @@ def search_by_title(
 ) -> dict[str, Any]:
     contact = (mailto or os.environ.get("PAPER_OS_MAILTO") or DEFAULT_MAILTO).strip()
     key = (api_key or os.environ.get("OPENALEX_API_KEY") or "").strip()
-    q_params: dict[str, str] = {"search": query, "per-page": str(limit), "mailto": contact}
+    pool_size = min(25, max(limit * 5, 15))
+    q_params: dict[str, str] = {"search": query, "per-page": str(pool_size), "mailto": contact}
     if key:
         q_params["api_key"] = key
     params = urllib.parse.urlencode(q_params)
@@ -456,7 +554,10 @@ def search_by_title(
     except RuntimeError as openalex_exc:
         if not effective_fallback:
             raise
-        cr_params = urllib.parse.urlencode({"query.title": query, "rows": str(limit), "mailto": contact})
+        # Crossref 的 query.bibliographic 同时索引 title + subtitle 等完整字段，避免副标题检索遗漏
+        cr_params = urllib.parse.urlencode(
+            {"query.bibliographic": query, "rows": str(pool_size), "mailto": contact}
+        )
         cr_url = f"{effective_fallback.rstrip('/')}?{cr_params}"
         try:
             cr_payload = _http_get_json(cr_url, service_name="Crossref", mailto=contact)
@@ -465,30 +566,29 @@ def search_by_title(
                 f"{openalex_exc}；自动降级 Crossref 检索同样失败（{cr_exc}），请改用 `check-doi` 或稍后重试。"
             ) from cr_exc
 
-        cr_items = ((cr_payload.get("message") or {}).get("items") or [])[:limit]
-        cr_results: list[dict[str, Any]] = []
-        for idx, msg in enumerate(cr_items, 1):
-            meta = _parse_crossref_work(msg)
-            cr_results.append(
-                {
-                    "rank": idx,
-                    "cited_by_count": int(msg.get("is-referenced-by-count") or 0),
-                    "meta": meta,
-                    "formatted": format_citation(meta, style=style, index=idx),
-                    "missing_fields": detect_missing_fields(meta),
-                }
-            )
-        return {
+        cr_items = (cr_payload.get("message") or {}).get("items") or []
+        raw_cr = [
+            {
+                "cited_by_count": int(msg.get("is-referenced-by-count") or 0),
+                "meta": _parse_crossref_work(msg),
+            }
+            for msg in cr_items
+        ]
+        reranked, low_warn = _rerank_candidates(query, raw_cr, limit=limit, style=style)
+        out: dict[str, Any] = {
             "query": query,
             "style": style,
             "source": "crossref_fallback",
             "fallback_reason": str(openalex_exc),
-            "count": len(cr_results),
-            "candidates": cr_results,
+            "count": len(reranked),
+            "candidates": reranked,
         }
+        if low_warn:
+            out["low_match_warning"] = low_warn
+        return out
 
-    results: list[dict[str, Any]] = []
-    for idx, w in enumerate(payload.get("results", [])[:limit], 1):
+    raw_oa: list[dict[str, Any]] = []
+    for w in payload.get("results", []):
         authors = [
             _collapse_ws((a.get("author") or {}).get("display_name", ""))
             for a in (w.get("authorships") or [])
@@ -514,16 +614,19 @@ def search_by_title(
             "issue": str(bib.get("issue") or ""),
             "pages": pages,
         }
-        results.append(
-            {
-                "rank": idx,
-                "cited_by_count": w.get("cited_by_count", 0),
-                "meta": meta,
-                "formatted": format_citation(meta, style=style, index=idx),
-                "missing_fields": detect_missing_fields(meta),
-            }
-        )
-    return {"query": query, "style": style, "source": "openalex", "count": len(results), "candidates": results}
+        raw_oa.append({"cited_by_count": int(w.get("cited_by_count") or 0), "meta": meta})
+
+    reranked, low_warn = _rerank_candidates(query, raw_oa, limit=limit, style=style)
+    out = {
+        "query": query,
+        "style": style,
+        "source": "openalex",
+        "count": len(reranked),
+        "candidates": reranked,
+    }
+    if low_warn:
+        out["low_match_warning"] = low_warn
+    return out
 
 
 def _extract_docx_paragraphs(path: Path) -> list[tuple[bool, str]]:
@@ -640,11 +743,11 @@ def audit_docx_citations(path: Path) -> dict[str, Any]:
     for is_heading, text in paras:
         if not text:
             continue
-        if is_heading and re.fullmatch(r"(?:参考文献|References?)", text, re.IGNORECASE):
+        if REF_SECTION_HEADING_RE.fullmatch(text):
             in_refs = True
             has_ref_heading = True
             continue
-        if in_refs and is_heading and not re.search(r"参考文献|References?", text, re.IGNORECASE):
+        if in_refs and is_heading and not REF_SECTION_HEADING_RE.fullmatch(text):
             in_refs = False
 
         if "[待核验]" in text or "【待核验】" in text:
@@ -866,10 +969,14 @@ def main(argv: list[str] | None = None) -> int:
             _write_out_if_requested(res, args.out)
             src_label = "Crossref（OpenAlex 限流自动降级）" if res.get("source") == "crossref_fallback" else "OpenAlex"
             print(f"=== {src_label} 候选检索: \"{res['query']}\" (Top {res['count']}) ===")
+            if res.get("low_match_warning"):
+                print(f"  [!] {res['low_match_warning']}")
             for c in res["candidates"]:
+                sim_pct = int(round(c.get("title_similarity", 0.0) * 100))
+                low_tag = " [匹配度偏低·勿直接引用]" if c.get("low_match") else ""
                 miss = c.get("missing_fields") or []
                 miss_note = f" [缺失字段: {', '.join(miss)}]" if miss else ""
-                print(f"  #{c['rank']} (被引 {c['cited_by_count']}) {c['formatted']}{miss_note}")
+                print(f"  #{c['rank']} (匹配 {sim_pct}%, 被引 {c['cited_by_count']}) {c['formatted']}{low_tag}{miss_note}")
             return 0
 
         if args.command == "audit-docx":

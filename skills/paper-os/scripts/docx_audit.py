@@ -80,10 +80,10 @@ PLACEHOLDER_RESIDUE_RE = re.compile(
 # 温和正常学术衔接词（单一出现时不误报高风险 A2，仅组合出现才计入，#23）
 MILD_ACADEMIC_TRANSITION_RE = re.compile(r"(?:综上所述|总而言之|由此可见|不难看出)")
 
-# 默认锁定章节识别（#8）
-REF_SECTION_HEADING_RE = re.compile(r"^(?:参考文献|References?)$", re.IGNORECASE)
+# 默认锁定章节识别（容忍尾随中英文冒号与中文间距，#8）
+REF_SECTION_HEADING_RE = re.compile(r"^(?:参\s*考\s*文\s*献|References?)\s*[:：]?\s*$", re.IGNORECASE)
 ACK_OR_DECL_HEADING_RE = re.compile(
-    r"^(?:致\s*谢|谢\s*辞|Acknowledgements?|原创性声明|学位论文使用授权声明|版权声明|目\s*录|Contents?)$",
+    r"^(?:致\s*谢|谢\s*辞|Acknowledgements?|原创性声明|学位论文使用授权声明|版权声明|目\s*录|Contents?)\s*[:：]?\s*$",
     re.IGNORECASE,
 )
 
@@ -724,7 +724,7 @@ def scan_docx(
         idx = p["index"]
         text = p["text"].strip()
 
-        if p["is_heading"] and REF_SECTION_HEADING_RE.fullmatch(text):
+        if REF_SECTION_HEADING_RE.fullmatch(text):
             in_references_section = True
             flush_opener_streak()
             continue

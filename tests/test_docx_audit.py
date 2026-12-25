@@ -231,6 +231,27 @@ class TestDocxAudit(unittest.TestCase):
         self.assertIn("P0", joined)
         self.assertIn("P8", joined)
 
+        # 参考文献标题带尾随冒号「参考文献：」同样默认锁定
+        colon_orig_body = """
+        <w:p><w:r><w:t>正文段落内容。</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献：</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 张三. 原参考文献条目[J]. 管理评论, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        colon_rev_body = """
+        <w:p><w:r><w:t>正文段落内容。</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献：</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 李四. 篡改参考文献条目[J]. 管理评论, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        c_orig = self.tmp_dir / "colon_orig.docx"
+        c_rev = self.tmp_dir / "colon_rev.docx"
+        build_sample_docx(c_orig, colon_orig_body)
+        build_sample_docx(c_rev, colon_rev_body)
+        r_colon = run_cli("verify", str(c_orig), str(c_rev), "--json")
+        self.assertEqual(r_colon.returncode, 2, r_colon.stdout)
+        self.assertIn("P2", " ".join(json.loads(r_colon.stdout)["failures"]))
+
     # --- Issue #9: 数字守恒排除图号/表号/引用编号噪声 ---
     def test_number_conservation_excludes_figure_table_and_citation_nums(self) -> None:
         orig_body = """

@@ -32,7 +32,10 @@ from typing import Any
 DATE_LIKE_RE = re.compile(
     r"^\d{4}[-/年]\d{1,2}(?:[-/月]\d{1,2}日?)?(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?)?$"
 )
-MISSING_TOKENS = {"", "na", "n/a", "nan", "null", "none", "-", "--", "缺失", "(空)", "（空）"}
+MISSING_TOKENS = {
+    "", "na", "n/a", "n.a.", "#n/a", "nan", "null", "none", "nil",
+    "-", "--", "—", "——", "缺失", "无数据", "missing", "(空)", "（空）",
+}
 
 # 问卷星 / 腾讯问卷常见元数据列名识别（精确避开实验因变量“耗时”）
 META_SUBMIT_TIME_RE = re.compile(
@@ -56,7 +59,7 @@ META_IP_PRIVACY_RE = re.compile(
     re.IGNORECASE,
 )
 ID_COL_NAME_RE = re.compile(
-    r"^(?:序号|编号|答卷编号|样本编号|id|sample_?id|row_?id|response_?id|respondent_?id|submit_?id)$",
+    r"^(?:序号|编号|答卷编号|样本编号|受访者编号|问卷编号|id|.*_id|id_.*|sample_?id|sample_?no|case_?id|row_?id|response_?id|respondent_?id|submit_?id)$",
     re.IGNORECASE,
 )
 NON_LIKERT_NAME_RE = re.compile(
@@ -800,9 +803,10 @@ def profile_csv(path: Path, group_cols: list[str] | None = None) -> dict[str, An
 
         columns_info.append(info)
 
-    # 全缺失整表拦截（#5）
-    if all(c["n_valid"] == 0 for c in columns_info):
-        raise ValueError("所有列均为缺失值，无任何有效数据可供剖析")
+    # 全部分析/数据列均无有效数据时拦截报错（仅个别列全缺失时警告保留，#5）
+    analysis_col_infos = [c for c in columns_info if c["type"] not in {"metadata", "id_like"}]
+    if not analysis_col_infos or all(c["n_valid"] == 0 for c in analysis_col_infos):
+        raise ValueError("所有分析/数据列均为缺失值，无任何有效数据可供剖析")
 
     if metadata_cols:
         warnings.append(f"已自动识别并从分析/选图中排除元数据或 ID 列: {metadata_cols}")
