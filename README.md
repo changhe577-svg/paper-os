@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./assets/logo.png" alt="Paper OS Logo" width="128">
+
 <img src="./assets/hero-banner.jpg" alt="Paper OS — 论文从 0 到 1 全流程一体化 Agent Skill" width="100%">
 
 <p>
