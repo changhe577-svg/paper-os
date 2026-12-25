@@ -1,7 +1,7 @@
 {
   "name": "paper-os",
   "description": "End-to-end Chinese/bilingual academic paper workflow skill (0 to 1): topic scoping, real DOI/reference verification (GB/T 7714 & APA 7), anti-defensive outlining, data profiling & publication figures, sectioned drafting, 3-role peer review, 18-pattern academic de-AI polishing, OOXML zero-format-loss .docx patching, and defense prep.",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "author": {
     "name": "changhe577-svg",
     "url": "https://github.com/changhe577-svg"

@@ -4,7 +4,7 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.3.0-0ea5e9?style=flat-square" alt="Version 3.3.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.3.1-0ea5e9?style=flat-square" alt="Version 3.3.1"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/static_prompt-~2.5k--5.3k_tokens-8b5cf6?style=flat-square" alt="Measured Static Prompt Size">
   <img src="https://img.shields.io/badge/python-%E2%89%A53.10_stdlib_only-334155?style=flat-square" alt="Python >= 3.10 Stdlib Only">
