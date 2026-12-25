@@ -79,63 +79,58 @@
 
 ```mermaid
 flowchart TD
-    Start(["开始：论文 / 开题 / 精修需求"])
-    Entry{"从 0 起步，还是<br/>已有材料中途切入？"}
-    S1["Stage 1 · 选题与文献<br/>FINER 聚焦 · verify_refs.py 核验 DOI / 知网导入"]
-    G1{"门禁 1：选题与文献库<br/>人工确认？"}
-    S2["Stage 2 · 大纲与论证<br/>三级骨架 · CER 论证链 · 反防御叙事"]
-    G2{"门禁 2：大纲与图表规划<br/>人工确认？"}
-    S3["Stage 3 · 数据与图表<br/>profile_data.py 质检/信度 · render_chart.py 出 SVG"]
-    G3{"问卷质检 / 口径 / 图型<br/>是否合规？"}
-    State[("外置状态机 · paper_workspace/state.json<br/>记录 RQ / key_stats / 分章配额 / 待填项<br/>阶段末可 /compact 或新开会话零包袱续跑")]
-    S4["Stage 4 · 分章撰写<br/>单章切片 + 200字衔接 · docx_audit.py word-count"]
-    G4{"各章与总字数偏差<br/>是否在 ±20% 内？"}
-    S5["Stage 5 · 盲审与去 AI<br/>3视角独立盲审 · 18类去 AI 味 · docx_audit.py scan"]
-    G5{"门禁 3：盲审修订与<br/>去 AI 方向确认？"}
-    S6["Stage 6 · Word 终稿与答辩<br/>docx_audit.py patch / embed-svg · verify + audit-docx"]
-    G6{"结构 / 数字 / 占位符 / 引用<br/>双验收是否 PASS？"}
-    Done(["交付：终稿.docx + 核验清单 + 答辩 PPT 大纲与反制卡"])
+    subgraph Top["智能入口路由 · SKILL.md (68行)"]
+        direction LR
+        Start(["收到需求"]) --> Entry{"从 0 起步?"}
+    end
 
-    Start --> Entry
-    Entry -->|"从 0 起步"| S1
-    Entry -.->|"中途切入（SKILL.md 68行路由 · 互斥加载 1 份手册）"| State
+    subgraph P1["前半程 · 选题、大纲与实证产出（互斥加载 ref/01..03）"]
+        direction LR
+        S1["Stage 1 选题文献<br/>verify_refs.py"] --> G1{"门禁 1<br/>确认?"}
+        G1 -->|"否"| S1
+        G1 -->|"是"| S2["Stage 2 大纲论证<br/>CER · 反防御"]
+        S2 --> G2{"门禁 2<br/>确认?"}
+        G2 -->|"否"| S2
+        G2 -->|"是"| S3["Stage 3 数据图表<br/>profile_data.py<br/>render_chart.py"]
+        S3 --> G3{"质检/图型<br/>合规?"}
+        G3 -->|"否"| S3
+    end
 
-    S1 --> G1
-    G1 -->|"否 · 调整/补查"| S1
-    G1 -->|"是 · 01_topic_and_refs.md"| S2
+    State[("外置状态机 · paper_workspace/state.json<br/>持久化 RQ / key_stats / 分章配额<br/>阶段末可 /compact 或新开会话续跑")]
 
-    S2 --> G2
-    G2 -->|"否 · 重构骨架"| S2
-    G2 -->|"是 · 02_outline_blueprint.md"| S3
+    subgraph P2["后半程 · 分章撰写、独立盲审与终稿交付（互斥加载 ref/04..06）"]
+        direction LR
+        S4["Stage 4 分章撰写<br/>docx_audit.py<br/>word-count"] --> G4{"字数<br/>±20%?"}
+        G4 -->|"否"| S4
+        G4 -->|"是"| S5["Stage 5 盲审去AI<br/>3视角 · 18类<br/>docx_audit.py"]
+        S5 --> G5{"门禁 3<br/>确认?"}
+        G5 -->|"返修"| S4
+        G5 -->|"放行"| S6["Stage 6 终稿答辩<br/>patch · embed-svg<br/>verify + audit"]
+        S6 --> G6{"双验收<br/>PASS?"}
+        G6 -->|"FAIL"| S6
+        G6 -->|"PASS"| Done(["终稿.docx<br/>+ 答辩卡"])
+    end
 
-    S3 --> G3
-    G3 -->|"否 · 清洗/换图"| S3
-    G3 -->|"是 · 落盘 key_stats"| State
+    Top -->|"从 0 起步"| P1
+    Top -.->|"中途切入（已有大纲 / 数据 / 草稿）"| State
+    P1 -->|"落盘 key_stats"| State
+    State --> P2
 
-    State --> S4
-    S4 --> G4
-    G4 -->|"否 · 扩写/精简"| S4
-    G4 -->|"是 · 独立沙箱切换"| S5
-
-    S5 --> G5
-    G5 -->|"否 · 修订正文并重审"| S5
-    G5 -->|"是 · 05_review_report.md"| S6
-
-    S6 --> G6
-    G6 -->|"FAIL（退出码 2）· 定位返工"| S6
-    G6 -->|"PASS · 零格式破坏"| Done
-
-    classDef startEnd fill:#eff6ff,stroke:#0066cc,stroke-width:1.5px,color:#1e3a8a
-    classDef stage fill:#ffffff,stroke:#3b82f6,stroke-width:1.5px,color:#0f172a
-    classDef gate fill:#fffbeb,stroke:#f59e0b,stroke-width:1.8px,color:#92400e
-    classDef stateBus fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
-    classDef finish fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef startEnd fill:#1e3a5f,stroke:#58a6ff,stroke-width:1.5px,color:#f0f6fc
+    classDef stage fill:#161b22,stroke:#388bfd,stroke-width:1.5px,color:#e6edf3
+    classDef gate fill:#3b2606,stroke:#f0883e,stroke-width:1.8px,color:#ffd8a8
+    classDef stateBus fill:#0c2d48,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe
+    classDef finish fill:#123524,stroke:#3fb950,stroke-width:2px,color:#d2fedb
 
     class Start startEnd
     class S1,S2,S3,S4,S5,S6 stage
     class Entry,G1,G2,G3,G4,G5,G6 gate
     class State stateBus
     class Done finish
+
+    style Top fill:transparent,stroke:#64748b,stroke-dasharray:5 4
+    style P1 fill:transparent,stroke:#64748b,stroke-dasharray:5 4
+    style P2 fill:transparent,stroke:#64748b,stroke-dasharray:5 4
 ```
 
 ---

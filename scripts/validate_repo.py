@@ -429,8 +429,8 @@ def check_visual_assets() -> None:
         if not m_blk:
             fail(f"{label} 缺少 GitHub 原生 Mermaid 0→1 流程图代码块")
         mmd = m_blk.group(1)
-        if "flowchart TD" not in mmd or '{"' not in mmd:
-            fail(f"{label} 的 Mermaid 流程图缺少 flowchart TD 或菱形判断节点")
+        if "flowchart TD" not in mmd or "direction LR" not in mmd or '{"' not in mmd:
+            fail(f"{label} 的 Mermaid 流程图缺少双排横向布局（flowchart TD + direction LR）或菱形判断节点")
         for req in ("Stage 1", "Stage 6", "paper_workspace/state.json", "verify_refs.py", "profile_data.py", "render_chart.py", "docx_audit.py"):
             if req not in mmd:
                 fail(f"{label} 的 Mermaid 流程图缺少关键节点: {req}")

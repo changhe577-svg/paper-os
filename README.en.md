@@ -75,63 +75,58 @@ The hardest part of shipping a defense-ready thesis is never "finding another pr
 
 ```mermaid
 flowchart TD
-    Start(["Start: Thesis / Paper / Patch Request"])
-    Entry{"Start from 0, or<br/>jump in mid-way?"}
-    S1["Stage 1 · Topic & Citations<br/>FINER scoping · verify_refs.py DOI / CNKI audit"]
-    G1{"Gate 1: Topic & Refs<br/>User Confirmed?"}
-    S2["Stage 2 · Outline & Narrative<br/>3-level outline · CER chain · Anti-defensive story"]
-    G2{"Gate 2: Outline & Figures<br/>User Confirmed?"}
-    S3["Stage 3 · Data & Figures<br/>profile_data.py Cronbach alpha · render_chart.py SVG"]
-    G3{"Survey QC, Sample Basis<br/>& Plot Valid?"}
-    State[("External State Machine · paper_workspace/state.json<br/>Persists RQs / key_stats / word quotas / placeholders<br/>Run /compact or start a clean chat at any stage boundary")]
-    S4["Stage 4 · Sectioned Drafting<br/>Chapter slices + 200w handoff · docx_audit.py word-count"]
-    G4{"Chapter & Total Words<br/>Within ±20% Quota?"}
-    S5["Stage 5 · Blind Review & De-AI<br/>3-role review · 18-pattern de-AI · docx_audit.py scan"]
-    G5{"Gate 3: Review & De-AI<br/>Direction Confirmed?"}
-    S6["Stage 6 · Word Final & Defense<br/>docx_audit.py patch / embed-svg · verify + audit-docx"]
-    G6{"Structure / Numbers / Refs<br/>Dual Gate PASS?"}
-    Done(["Deliver: final.docx + Audit Checklist + Defense Kit"])
+    subgraph Top["Smart Router · SKILL.md (68L)"]
+        direction LR
+        Start(["Paper / Thesis"]) --> Entry{"Start at 0?"}
+    end
 
-    Start --> Entry
-    Entry -->|"Start from 0"| S1
-    Entry -.->|"Jump in (SKILL.md 68L router · 1 stage guide)"| State
+    subgraph P1["Phase 1 · Scoping, Outline & Empirical Figures (1 guide: ref/01..03)"]
+        direction LR
+        S1["Stage 1 Topic & Refs<br/>verify_refs.py"] --> G1{"Gate 1<br/>Confirm?"}
+        G1 -->|"No"| S1
+        G1 -->|"Yes"| S2["Stage 2 Outline<br/>CER · Anti-defensive"]
+        S2 --> G2{"Gate 2<br/>Confirm?"}
+        G2 -->|"No"| S2
+        G2 -->|"Yes"| S3["Stage 3 Data & Plots<br/>profile_data.py<br/>render_chart.py"]
+        S3 --> G3{"QC & Plot<br/>Valid?"}
+        G3 -->|"No"| S3
+    end
 
-    S1 --> G1
-    G1 -->|"No · Refine"| S1
-    G1 -->|"Yes · 01_topic_and_refs.md"| S2
+    State[("External State Machine · paper_workspace/state.json<br/>Persists RQs / key_stats / word quotas<br/>Run /compact or start a clean chat to resume")]
 
-    S2 --> G2
-    G2 -->|"No · Restructure"| S2
-    G2 -->|"Yes · 02_outline_blueprint.md"| S3
+    subgraph P2["Phase 2 · Drafting, Blind Review & Final Delivery (1 guide: ref/04..06)"]
+        direction LR
+        S4["Stage 4 Drafting<br/>docx_audit.py<br/>word-count"] --> G4{"Words<br/>±20%?"}
+        G4 -->|"No"| S4
+        G4 -->|"Yes"| S5["Stage 5 Review & De-AI<br/>3-role · 18 patterns<br/>docx_audit.py"]
+        S5 --> G5{"Gate 3<br/>Confirm?"}
+        G5 -->|"Revise"| S4
+        G5 -->|"Pass"| S6["Stage 6 Final & Defense<br/>patch · embed-svg<br/>verify + audit"]
+        S6 --> G6{"Dual Gate<br/>PASS?"}
+        G6 -->|"FAIL"| S6
+        G6 -->|"PASS"| Done(["final.docx<br/>+ Defense Kit"])
+    end
 
-    S3 --> G3
-    G3 -->|"No · Clean / Replot"| S3
-    G3 -->|"Yes · Save key_stats"| State
+    Top -->|"From 0"| P1
+    Top -.->|"Jump in (outline / data / draft)"| State
+    P1 -->|"Sync key_stats"| State
+    State --> P2
 
-    State --> S4
-    S4 --> G4
-    G4 -->|"No · Expand / Trim"| S4
-    G4 -->|"Yes · Clean context"| S5
-
-    S5 --> G5
-    G5 -->|"No · Revise draft & re-review"| S5
-    G5 -->|"Yes · 05_review_report.md"| S6
-
-    S6 --> G6
-    G6 -->|"FAIL (exit 2) · Fix & re-verify"| S6
-    G6 -->|"PASS · Zero format loss"| Done
-
-    classDef startEnd fill:#eff6ff,stroke:#0066cc,stroke-width:1.5px,color:#1e3a8a
-    classDef stage fill:#ffffff,stroke:#3b82f6,stroke-width:1.5px,color:#0f172a
-    classDef gate fill:#fffbeb,stroke:#f59e0b,stroke-width:1.8px,color:#92400e
-    classDef stateBus fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
-    classDef finish fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef startEnd fill:#1e3a5f,stroke:#58a6ff,stroke-width:1.5px,color:#f0f6fc
+    classDef stage fill:#161b22,stroke:#388bfd,stroke-width:1.5px,color:#e6edf3
+    classDef gate fill:#3b2606,stroke:#f0883e,stroke-width:1.8px,color:#ffd8a8
+    classDef stateBus fill:#0c2d48,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe
+    classDef finish fill:#123524,stroke:#3fb950,stroke-width:2px,color:#d2fedb
 
     class Start startEnd
     class S1,S2,S3,S4,S5,S6 stage
     class Entry,G1,G2,G3,G4,G5,G6 gate
     class State stateBus
     class Done finish
+
+    style Top fill:transparent,stroke:#64748b,stroke-dasharray:5 4
+    style P1 fill:transparent,stroke:#64748b,stroke-dasharray:5 4
+    style P2 fill:transparent,stroke:#64748b,stroke-dasharray:5 4
 ```
 
 ---
