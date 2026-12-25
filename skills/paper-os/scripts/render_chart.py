@@ -20,44 +20,47 @@
 from __future__ import annotations
 
 import sys
-
 if sys.version_info < (3, 10):
-    sys.stderr.write(
-        f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前版本: {sys.version.split()[0]}），请升级 Python 后重试。\n"
-    )
-    raise SystemExit(1)
+    raise SystemExit(f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前: {sys.version.split()[0]}）")
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from _common import (  # noqa: E402
+    XML_INVALID_CHARS_RE as XML_INVALID_CTRL_RE,
+    assert_safe_output_path as _assert_safe_output_path,
+    compute_pairwise_correlations_fast,
+    configure_stdio,
+    pearson_with_p as _pearson_with_p,
+    print_truncated_lines,
+    sanitize_xml_text,
+)
 
 import argparse
 import math
 import re
 import statistics
 from collections import Counter
-from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
 
 from profile_data import (  # noqa: E402
     ID_COL_NAME_RE,
     MISSING_TOKENS,
-    _assert_safe_output_path,
     _classify_metadata_role,
     _is_valid_date_str,
     _match_text_likert,
-    _pearson_with_p,
     _percentile,
     _read_table,
     _try_float,
 )
 
-# XML 1.0 非法控制字符正则（过滤防止生成非法 SVG XML）
-XML_INVALID_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 MIN_CANVAS_W, MAX_CANVAS_W = 320, 6000
 MIN_CANVAS_H, MAX_CANVAS_H = 240, 6000
 LARGE_SCATTER_WARN_THRESHOLD = 5000
+DEFAULT_MAX_SCATTER_POINTS = 5000
 
 # 色盲安全 Okabe-Ito 学术分类配色
 OKABE_ITO = [
@@ -137,15 +140,24 @@ def _nice_ticks(vmin: float, vmax: float, target_ticks: int = 5, *, force_zero: 
     ticks: list[float] = []
     cur = lo
     guard = 0
+    # 动态精度舍入：修复 [1e-12, 3e-12] 极小跨度被 round(..., 10) 归零导致 ZeroDivisionError
+    step_dec = max(0, -math.floor(math.log10(step)) + 4) if step > 0 else 10
     while cur <= hi + step * 1e-6 and guard < 20:
-        ticks.append(0.0 if abs(cur) < step * 1e-9 else round(cur, 10))
+        if abs(cur) < step * 1e-9:
+            ticks.append(0.0)
+        elif step_dec <= 12:
+            ticks.append(round(cur, step_dec))
+        else:
+            ticks.append(cur)
         cur += step
         guard += 1
+    if len(ticks) < 2 or ticks[-1] <= ticks[0]:
+        ticks = [lo, hi if hi > lo else lo + max(step, 1e-15)]
     return ticks[0], ticks[-1], ticks
 
 
 def _fmt_tick(v: float) -> str:
-    if abs(v) < 1e-12:
+    if v == 0.0:
         return "0"
     if abs(v) >= 10000 or (0 < abs(v) < 0.001):
         return f"{v:.2e}"
@@ -203,9 +215,8 @@ def _require_columns(headers: list[str], needed: list[str]) -> None:
 
 
 def _xml_safe(text: Any) -> str:
-    """剔除 XML 1.0 非法控制字符后再转义，确保无论输入含何种脏字符都输出合法 SVG XML。"""
-    cleaned = XML_INVALID_CTRL_RE.sub("", str(text))
-    return escape(cleaned)
+    """剔除 XML 1.0 非法控制字符/非字符/孤立代理字符后再转义，确保永不产出非法 SVG XML。"""
+    return escape(sanitize_xml_text(str(text)))
 
 
 def _validate_canvas_size(width: int, height: int) -> None:
@@ -496,6 +507,75 @@ def _draw_axes(
         )
 
 
+def _setup_cartesian_canvas(
+    width: int,
+    height: int,
+    title: str,
+    hue_col: str | None,
+    hue_order: list[str],
+    *,
+    is_line: bool = False,
+) -> tuple[float, float, float, float, float, list[str], list[list[tuple[tuple[str, str, str, str], float]]], float, list[str]]:
+    """统一规划笛卡尔坐标系（bar/strip/line/scatter）边距、折行标题与多行图例，消除三处重复初始化。"""
+    layout_warnings: list[str] = []
+    title_lines, title_warns = _wrap_title_lines(title, max(200.0, width - 80.0))
+    layout_warnings.extend(title_warns)
+
+    left, right_m, bottom_m = 74.0, 28.0, 66.0
+    plot_w = width - left - right_m
+    title_bottom = 26.0 + max(len(title_lines) - 1, 0) * 19.0 + (12.0 if title_lines else 0.0)
+
+    legend_rows: list[list[tuple[tuple[str, str, str, str], float]]] = []
+    if hue_col:
+        legend_items = [
+            (
+                h,
+                OKABE_ITO[i % len(OKABE_ITO)],
+                LINE_DASHES[i % len(LINE_DASHES)] if is_line else "",
+                MARKER_SHAPES[i % len(MARKER_SHAPES)],
+            )
+            for i, h in enumerate(hue_order)
+        ]
+        legend_rows, leg_warns = _plan_legend_rows(legend_items, plot_w)
+        layout_warnings.extend(leg_warns)
+    legend_y_start = max(46.0, title_bottom + 8.0) if title_lines else 30.0
+    top = max(
+        50.0,
+        (legend_y_start + len(legend_rows) * 18.0 + 4.0)
+        if legend_rows
+        else (title_bottom + 14.0 if title_lines else 36.0),
+    )
+    plot_h = height - top - bottom_m
+    if plot_w < 80.0 or plot_h < 80.0:
+        raise ValueError(f"当前画布尺寸 ({width}x{height}) 在扣除标题/图例边距后绘图区不足，请增大 --width 或 --height")
+    bottom = top + plot_h
+    return left, top, plot_w, plot_h, bottom, title_lines, legend_rows, legend_y_start, layout_warnings
+
+
+def _bucket_xy_series(
+    rows: list[dict[str, str]],
+    x_col: str,
+    y_series: list[float | None],
+    hue_col: str | None,
+) -> tuple[list[str], list[str], dict[tuple[str, str], list[float]]]:
+    x_order: list[str] = []
+    hue_order: list[str] = []
+    buckets: dict[tuple[str, str], list[float]] = {}
+    for r, yv in zip(rows, y_series):
+        xv = r.get(x_col, "").strip()
+        if not xv or xv.lower() in MISSING_TOKENS or yv is None:
+            continue
+        hv = r.get(hue_col, "").strip() if hue_col else "__single__"
+        if hue_col and (not hv or hv.lower() in MISSING_TOKENS):
+            continue
+        if xv not in x_order:
+            x_order.append(xv)
+        if hv not in hue_order:
+            hue_order.append(hv)
+        buckets.setdefault((xv, hv), []).append(yv)
+    return x_order, hue_order, buckets
+
+
 def render_bar_or_strip(
     rows: list[dict[str, str]],
     headers: list[str],
@@ -517,22 +597,7 @@ def render_bar_or_strip(
     _validate_canvas_size(width, height)
     _require_columns(headers, [x_col, y_col] + ([hue_col] if hue_col else []))
     y_series = _extract_numeric_series(rows, y_col, allow_euro_decimal=allow_euro_decimal)
-
-    x_order: list[str] = []
-    hue_order: list[str] = []
-    buckets: dict[tuple[str, str], list[float]] = {}
-    for r, yv in zip(rows, y_series):
-        xv = r.get(x_col, "").strip()
-        if not xv or xv.lower() in MISSING_TOKENS or yv is None:
-            continue
-        hv = r.get(hue_col, "").strip() if hue_col else "__single__"
-        if hue_col and (not hv or hv.lower() in MISSING_TOKENS):
-            continue
-        if xv not in x_order:
-            x_order.append(xv)
-        if hv not in hue_order:
-            hue_order.append(hv)
-        buckets.setdefault((xv, hv), []).append(yv)
+    x_order, hue_order, buckets = _bucket_xy_series(rows, x_col, y_series, hue_col)
 
     if not x_order or not buckets:
         raise ValueError(f"列 `{x_col}` 与 `{y_col}` 组合后无有效数值样本，无法绘图")
@@ -541,7 +606,6 @@ def render_bar_or_strip(
     auto_points = (kind == "bar" and min_group_n < 10 and not show_points)
     draw_points = show_points or auto_points or (kind == "strip")
 
-    # 计算值域
     all_vals: list[float] = []
     for vs in buckets.values():
         all_vals.extend(vs)
@@ -552,27 +616,11 @@ def render_bar_or_strip(
 
     y_min, y_max, y_ticks = _nice_ticks(min(all_vals), max(all_vals), target_ticks=5, force_zero=(kind == "bar"))
     if y_max <= y_min:
-        y_max = y_min + 1.0
+        y_max = y_min + max(abs(y_min) * 0.2, 1e-12)
 
-    layout_warnings: list[str] = []
-    title_lines, title_warns = _wrap_title_lines(title, max(200.0, width - 80.0))
-    layout_warnings.extend(title_warns)
-
-    left, right_m, bottom_m = 74.0, 28.0, 66.0
-    plot_w = width - left - right_m
-    title_bottom = 26.0 + max(len(title_lines) - 1, 0) * 19.0 + (12.0 if title_lines else 0.0)
-
-    legend_rows: list[list[tuple[tuple[str, str, str, str], float]]] = []
-    if hue_col:
-        legend_items = [(h, OKABE_ITO[i % len(OKABE_ITO)], "", MARKER_SHAPES[i % len(MARKER_SHAPES)]) for i, h in enumerate(hue_order)]
-        legend_rows, leg_warns = _plan_legend_rows(legend_items, plot_w)
-        layout_warnings.extend(leg_warns)
-    legend_y_start = max(46.0, title_bottom + 8.0) if title_lines else 30.0
-    top = max(50.0, (legend_y_start + len(legend_rows) * 18.0 + 4.0) if legend_rows else (title_bottom + 14.0 if title_lines else 36.0))
-    plot_h = height - top - bottom_m
-    if plot_w < 80.0 or plot_h < 80.0:
-        raise ValueError(f"当前画布尺寸 ({width}x{height}) 在扣除标题/图例边距后绘图区不足，请增大 --width 或 --height")
-    bottom = top + plot_h
+    left, top, plot_w, plot_h, bottom, title_lines, legend_rows, legend_y_start, layout_warnings = _setup_cartesian_canvas(
+        width, height, title, hue_col, hue_order, is_line=False
+    )
 
     def y_px(v: float) -> float:
         return bottom - (v - y_min) / (y_max - y_min) * plot_h
@@ -697,30 +745,13 @@ def render_line(
     _validate_canvas_size(width, height)
     _require_columns(headers, [x_col, y_col] + ([hue_col] if hue_col else []))
     y_series = _extract_numeric_series(rows, y_col, allow_euro_decimal=allow_euro_decimal)
-
-    x_order: list[str] = []
-    hue_order: list[str] = []
-    buckets: dict[tuple[str, str], list[float]] = {}
-    for r, yv in zip(rows, y_series):
-        xv = r.get(x_col, "").strip()
-        if not xv or xv.lower() in MISSING_TOKENS or yv is None:
-            continue
-        hv = r.get(hue_col, "").strip() if hue_col else "__single__"
-        if hue_col and (not hv or hv.lower() in MISSING_TOKENS):
-            continue
-        if xv not in x_order:
-            x_order.append(xv)
-        if hv not in hue_order:
-            hue_order.append(hv)
-        buckets.setdefault((xv, hv), []).append(yv)
+    x_order, hue_order, buckets = _bucket_xy_series(rows, x_col, y_series, hue_col)
 
     if len(x_order) < 2:
         raise ValueError(f"折线图要求 `{x_col}` 至少包含 2 个有效横轴刻度点（当前: {len(x_order)}）")
 
-    # P1: 横轴自然排序（数值 / 日期 / 1月..12月 / T1..T10），防止乱序连成锯齿
     x_order, x_sorted = _sort_line_x_order(x_order)
 
-    # 聚合均值与误差半宽
     agg: dict[tuple[str, str], tuple[float, float]] = {}
     all_vals: list[float] = []
     for k, vs in buckets.items():
@@ -730,28 +761,11 @@ def render_line(
         all_vals.extend([m - hw, m + hw])
 
     y_min, y_max, y_ticks = _nice_ticks(min(all_vals), max(all_vals), target_ticks=5, force_zero=False)
-    layout_warnings: list[str] = []
-    title_lines, title_warns = _wrap_title_lines(title, max(200.0, width - 80.0))
-    layout_warnings.extend(title_warns)
-
-    left, right_m, bottom_m = 74.0, 28.0, 66.0
-    plot_w = width - left - right_m
-    title_bottom = 26.0 + max(len(title_lines) - 1, 0) * 19.0 + (12.0 if title_lines else 0.0)
-
-    legend_rows: list[list[tuple[tuple[str, str, str, str], float]]] = []
-    if hue_col:
-        legend_items = [
-            (h, OKABE_ITO[i % len(OKABE_ITO)], LINE_DASHES[i % len(LINE_DASHES)], MARKER_SHAPES[i % len(MARKER_SHAPES)])
-            for i, h in enumerate(hue_order)
-        ]
-        legend_rows, leg_warns = _plan_legend_rows(legend_items, plot_w)
-        layout_warnings.extend(leg_warns)
-    legend_y_start = max(46.0, title_bottom + 8.0) if title_lines else 30.0
-    top = max(50.0, (legend_y_start + len(legend_rows) * 18.0 + 4.0) if legend_rows else (title_bottom + 14.0 if title_lines else 36.0))
-    plot_h = height - top - bottom_m
-    if plot_w < 80.0 or plot_h < 80.0:
-        raise ValueError(f"当前画布尺寸 ({width}x{height}) 在扣除标题/图例边距后绘图区不足，请增大 --width 或 --height")
-    bottom = top + plot_h
+    if y_max <= y_min:
+        y_max = y_min + max(abs(y_min) * 0.2, 1e-12)
+    left, top, plot_w, plot_h, bottom, title_lines, legend_rows, legend_y_start, layout_warnings = _setup_cartesian_canvas(
+        width, height, title, hue_col, hue_order, is_line=True
+    )
 
     def x_px(i: int) -> float:
         return left + (i / max(len(x_order) - 1, 1)) * (plot_w - 32.0) + 16.0
@@ -844,8 +858,8 @@ def render_scatter(
     max_points: int | None = None,
 ) -> tuple[str, dict[str, Any]]:
     _validate_canvas_size(width, height)
-    if max_points is not None and max_points < 10:
-        raise ValueError(f"--max-points 须为 >= 10 的正整数，当前: {max_points}")
+    if max_points is not None and max_points != 0 and max_points < 10:
+        raise ValueError(f"--max-points 须为 0（关闭自动降采样）或 >= 10 的正整数，当前: {max_points}")
     _require_columns(headers, [x_col, y_col] + ([hue_col] if hue_col else []))
     xs_all = _extract_numeric_series(rows, x_col, allow_euro_decimal=allow_euro_decimal)
     ys_all = _extract_numeric_series(rows, y_col, allow_euro_decimal=allow_euro_decimal)
@@ -869,26 +883,14 @@ def render_scatter(
     ys = [p[1] for p in points]
     x_min, x_max, x_ticks = _nice_ticks(min(xs), max(xs), target_ticks=5)
     y_min, y_max, y_ticks = _nice_ticks(min(ys), max(ys), target_ticks=5)
+    if x_max <= x_min:
+        x_max = x_min + max(abs(x_min) * 0.2, 1e-12)
+    if y_max <= y_min:
+        y_max = y_min + max(abs(y_min) * 0.2, 1e-12)
 
-    layout_warnings: list[str] = []
-    title_lines, title_warns = _wrap_title_lines(title, max(200.0, width - 80.0))
-    layout_warnings.extend(title_warns)
-
-    left, right_m, bottom_m = 74.0, 28.0, 66.0
-    plot_w = width - left - right_m
-    title_bottom = 26.0 + max(len(title_lines) - 1, 0) * 19.0 + (12.0 if title_lines else 0.0)
-
-    legend_rows: list[list[tuple[tuple[str, str, str, str], float]]] = []
-    if hue_col:
-        legend_items = [(h, OKABE_ITO[i % len(OKABE_ITO)], "", MARKER_SHAPES[i % len(MARKER_SHAPES)]) for i, h in enumerate(hue_order)]
-        legend_rows, leg_warns = _plan_legend_rows(legend_items, plot_w)
-        layout_warnings.extend(leg_warns)
-    legend_y_start = max(46.0, title_bottom + 8.0) if title_lines else 30.0
-    top = max(50.0, (legend_y_start + len(legend_rows) * 18.0 + 4.0) if legend_rows else (title_bottom + 14.0 if title_lines else 36.0))
-    plot_h = height - top - bottom_m
-    if plot_w < 80.0 or plot_h < 80.0:
-        raise ValueError(f"当前画布尺寸 ({width}x{height}) 在扣除标题/图例边距后绘图区不足，请增大 --width 或 --height")
-    bottom = top + plot_h
+    left, top, plot_w, plot_h, bottom, title_lines, legend_rows, legend_y_start, layout_warnings = _setup_cartesian_canvas(
+        width, height, title, hue_col, hue_order, is_line=False
+    )
 
     def x_px(v: float) -> float:
         return left + (v - x_min) / (x_max - x_min) * plot_w
@@ -944,21 +946,23 @@ def render_scatter(
                 f'stroke="#111827" stroke-width="2.0"/>'
             )
 
-    # 大样本散点 SVG 体积预警与可选确定性抽样点层（回归线与 r/p 仍按全量样本计算）
+    # 大样本散点默认自动确定性降采样（默认上限 5000 点，防止 11MB 巨型 SVG 卡死 Word；--max-points 0 可显式关闭）
     draw_pts = points
     plotted_sampled = False
-    if max_points is not None and len(points) > max_points:
-        step = len(points) / max_points
-        draw_pts = [points[int(i * step)] for i in range(max_points)]
+    effective_cap = DEFAULT_MAX_SCATTER_POINTS if max_points is None else (None if max_points == 0 else max_points)
+    if effective_cap is not None and len(points) > effective_cap:
+        step = len(points) / effective_cap
+        draw_pts = [points[int(i * step)] for i in range(effective_cap)]
         plotted_sampled = True
+        mode_hint = "默认阈值" if max_points is None else "--max-points"
         layout_warnings.append(
-            f"【抽样绘制】样本点共 {len(points)} 个，已按 --max-points {max_points} 确定性等步抽样绘制点层（回归拟合线与 r/p 仍按全量 n={len(points)} 实算）"
+            f"【抽样绘制】样本点共 {len(points)} 个，已按 {mode_hint} {effective_cap} 确定性等步抽样绘制点层"
+            f"（回归拟合线与 r/p 仍按全量 n={len(points)} 实算；传 --max-points 0 可关闭）"
         )
     elif len(points) > LARGE_SCATTER_WARN_THRESHOLD:
         est_mb = round(len(points) * 115 / (1024 * 1024), 1)
         layout_warnings.append(
-            f"【大体积 SVG 预警】散点图含 {len(points)} 个原始点，预计 SVG 体积约 {est_mb} MB（易拖慢 Word/浏览器）；"
-            "建议传 --max-points 2000 仅抽样点层（统计量仍全量实算）"
+            f"【大体积 SVG 预警】已显式关闭降采样，散点图含 {len(points)} 个原始点，预计 SVG 体积约 {est_mb} MB（易拖慢 Word/浏览器）"
         )
 
     hue_idx_map = {h: i for i, h in enumerate(hue_order)}
@@ -969,26 +973,31 @@ def render_scatter(
         parts.append("    " + _draw_marker(shape, x_px(xv), y_px(yv), 4.2, col, opacity=0.84))
     parts.append("  </g>")
 
-    # 图角标注实算统计量
+    # 图角标注实算统计量（按左上/右上空白度自动选角，避免遮挡数据点）
     if r_val is not None:
         r2 = r_val * r_val
         if p_val is not None:
-            p_str = "p &lt; 0.0001" if p_val < 0.0001 else f"p = {p_val:.4f}"
+            p_str = "p < 0.0001" if p_val < 0.0001 else f"p = {p_val:.4f}"
             stat_line = f"n = {len(points)}, r = {r_val:.3f}, R² = {r2:.3f}, {p_str}"
         else:
             stat_line = f"n = {len(points)}, r = {r_val:.3f}, R² = {r2:.3f}"
-        box_x = left + 12
-        box_y = top + 10
         box_w = min(plot_w - 24.0, max(210.0, len(stat_line) * 6.5))
+        x_mid = (x_min + x_max) / 2.0
+        y_top_cut = y_min + (y_max - y_min) * 0.72
+        tl_cnt = sum(1 for xv, yv, _ in draw_pts if xv <= x_mid and yv >= y_top_cut)
+        tr_cnt = sum(1 for xv, yv, _ in draw_pts if xv > x_mid and yv >= y_top_cut)
+        box_x = (left + plot_w - box_w - 12.0) if (tr_cnt < tl_cnt) else (left + 12.0)
+        box_y = top + 10.0
         parts.append(
             f'  <rect x="{box_x:.1f}" y="{box_y:.1f}" width="{box_w:.1f}" height="24" rx="3" '
-            f'fill="#FFFFFF" fill-opacity="0.9" stroke="#D1D5DB" stroke-width="0.9"/>'
+            f'fill="#FFFFFF" fill-opacity="0.92" stroke="#D1D5DB" stroke-width="0.9"/>'
         )
-        parts.append(f'  <text x="{box_x + 8:.1f}" y="{box_y + 16:.1f}" font-size="11">{stat_line}</text>')
+        parts.append(f'  <text x="{box_x + 8:.1f}" y="{box_y + 16:.1f}" font-size="11">{_xml_safe(stat_line)}</text>')
 
+    sample_note = f"（点层抽样 {len(draw_pts)} 点）" if (plotted_sampled and lang != "en") else (f" ({len(draw_pts)} pts plotted)" if plotted_sampled else "")
     parts.append(
         f'  <text x="{left + plot_w:.1f}" y="{height - 4}" text-anchor="end" font-size="10" fill="#6B7280">'
-        f'{_xml_safe(f"口径: 成对完整样本 n={len(points)}/{len(rows)}" if lang != "en" else f"Basis: pairwise complete n={len(points)}/{len(rows)}")}</text>'
+        f'{_xml_safe(f"口径: 成对完整样本 n={len(points)}/{len(rows)}{sample_note}" if lang != "en" else f"Basis: pairwise complete n={len(points)}/{len(rows)}{sample_note}")}</text>'
     )
     parts.append("</svg>")
     return "\n".join(parts), {
@@ -1074,20 +1083,15 @@ def render_heatmap(
     k = len(cols)
     matrix_r: list[list[float | None]] = [[None] * k for _ in range(k)]
     matrix_p: list[list[float | None]] = [[None] * k for _ in range(k)]
-
+    col_idx = {c: idx for idx, c in enumerate(cols)}
     for i in range(k):
         matrix_r[i][i] = 1.0
-        for j in range(i + 1, k):
-            xs, ys = [], []
-            for a, b in zip(series_map[cols[i]], series_map[cols[j]]):
-                if a is not None and b is not None:
-                    xs.append(a)
-                    ys.append(b)
-            rv, pv = _pearson_with_p(xs, ys)
-            matrix_r[i][j] = rv
-            matrix_r[j][i] = rv
-            matrix_p[i][j] = pv
-            matrix_p[j][i] = pv
+    for c1, c2, _, rv, pv in compute_pairwise_correlations_fast(cols, series_map, len(rows)):
+        i, j = col_idx[c1], col_idx[c2]
+        matrix_r[i][j] = rv
+        matrix_r[j][i] = rv
+        matrix_p[i][j] = pv
+        matrix_p[j][i] = pv
 
     layout_warnings: list[str] = []
     title_lines, title_warns = _wrap_title_lines(title, max(200.0, width - 80.0))
@@ -1096,11 +1100,11 @@ def render_heatmap(
     disp_cols, lbl_warns = _disambiguate_truncated_labels(cols, max_chars=14)
     layout_warnings.extend(lbl_warns)
 
-    max_lbl_len = max(len(c) for c in disp_cols)
-    left = min(160.0, max(72.0, max_lbl_len * 10.0 + 18.0))
+    max_lbl_px = max(_est_text_px(c, 11.0) for c in disp_cols)
+    left = min(160.0, max(72.0, max_lbl_px + 20.0))
     top = max(48.0, 26.0 + max(len(title_lines) - 1, 0) * 19.0 + (22.0 if title_lines else 0.0))
     right_m = 80.0
-    bottom_m = min(120.0, max(62.0, max_lbl_len * 6.5 + 34.0))
+    bottom_m = min(135.0, max(68.0, (max_lbl_px * 0.72 + 42.0) if k > 10 else 68.0))
     avail_w = width - left - right_m
     avail_h = height - top - bottom_m
     if avail_w < 80.0 or avail_h < 80.0:
@@ -1242,7 +1246,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scat.add_argument("--y", required=True, help="数值纵轴列名")
     p_scat.add_argument("--hue", default=None, help="可选：分组着色与点形列名")
     p_scat.add_argument("--no-reg", action="store_true", help="仅绘散点，不叠加回归拟合线与置信带")
-    p_scat.add_argument("--max-points", type=int, default=None, help="可选：大样本时限制绘制的最大散点数（确定性抽样，统计量仍全量实算）")
+    p_scat.add_argument("--max-points", type=int, default=None, help=f"散点绘制上限（超 {DEFAULT_MAX_SCATTER_POINTS} 点默认自动等步抽样至 {DEFAULT_MAX_SCATTER_POINTS} 点，统计量仍全量实算；传 0 可关闭）")
 
     p_hm = sub.add_parser("heatmap", help="Pearson 相关矩阵热力图（RdBu_r 发散配色 + 显著性星号）")
     _add_common_args(p_hm)
@@ -1253,10 +1257,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    configure_stdio()
 
     args = build_parser().parse_args(argv)
     try:
@@ -1307,13 +1308,16 @@ def main(argv: list[str] | None = None) -> int:
 
         sheet_tag = f", sheet={sheet_name}" if sheet_name else ""
         print(f"=== SVG 出版级科研图已生成: {args.out} ({args.width}x{args.height}, {enc}{sheet_tag}) ===")
-        print(f"图型: {meta['kind']} | 摘要: {meta}")
+        compact_meta = {k: v for k, v in meta.items() if k != "layout_warnings"}
+        if "cols" in compact_meta and len(compact_meta["cols"]) > 8:
+            compact_meta["cols"] = compact_meta["cols"][:8] + [f"...(+{len(compact_meta['cols']) - 8})"]
+        print(f"图型: {meta['kind']} | 摘要: {compact_meta}")
         if meta.get("sample_basis"):
             print(f"[口径] {meta['sample_basis']}（请确认与正文统计表汇报的样本口径一致）")
         if meta.get("auto_points_overlaid"):
             print("[提示] 检测到最小分组样本量 n < 10，已自动在柱图上叠加原始样本散点（亦可改用 `strip` 抖动图）。")
-        for lw in meta.get("layout_warnings") or []:
-            print(f"  [!] {lw}")
+        all_warns = [f"  [数据提醒] {pw}" for pw in parse_warnings] + [f"  [!] {lw}" for lw in (meta.get("layout_warnings") or [])]
+        print_truncated_lines(all_warns, limit=12, label="提醒")
         return 0
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)

@@ -2,6 +2,16 @@
 
 本文件记录 `paper-os`（Paper OS）的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
 
+## [Unreleased]
+
+### 第一性原理架构重构、性能跃升与属性测试下沉（零第三方依赖）
+- **抽离极薄共享底座 `skills/paper-os/scripts/_common.py`**：收口 4 个核心脚本重复的 Zip Bomb/路径穿越/XXE 防护、`--out` 防覆写、编码探测、OOXML 解析、稀疏缺失内积引擎与 ≤40 行终端截断工具；4 个入口脚本净减 282 行。
+- **`docx_audit.py` 新增 `patch` 子命令与结构盲区清零**：替代 `06-docx-and-defense.md` 内嵌的 45 行无防护手写源码（手册净减 50 行）；穿透 `<w:sdt>` 内容控件与嵌套表格、对 `<mc:AlternateContent>` 文本框去重、自动锁定目录控件；`verify` 消除重复解压与重复 XML 解析（ZIP 打开 4→2、XML 解析 28→8），120 段整章改写 diff 经 2-gram 粗筛提速 11.3x；补齐 SVG `<style>@import` 清洗与 `state.json` 路径穿越拦截。
+- **`profile_data.py` 性能与内存跃升 + 隐私零泄漏**：`.xlsx` 改用流式 `ET.iterparse` + 列式读取（20k×20 峰值内存 225.9 MB → 26.1 MB，降 8.66x）；列式单遍快路径 + 统一稀疏缺失零填充中心内积消除 0.1% 缺失退化（100k×20 含缺失 11.39s → 2.34s，提速 4.87x，误差 0.0）；`alpha_if_deleted` 降至 O(KN)（20k×20 提速 4.78x）；硬拦截 `--group <隐私列>` 防止姓名/联系方式原值泄漏；修复 `±1e308` 下 `fsum`/`iqr` 溢出。
+- **`verify_refs.py` 补齐 `--style ieee`、限流并发与本地缓存**：`check-doi` 支持 6 并发保序查询（25 条 DOI @ 250ms RTT 冷拉 6.46s → 1.34s）与 7 天本地 TTL 缓存（热命中 0.019s，提速 345x）；`audit-docx` 穿透 `<w:sdt>` 支持 Zotero/Word 文献控件；修复 BibTeX 导出截断期刊缩写末尾句点。
+- **`render_chart.py` 默认安全降采样与极小量级修复**：超 5000 点散点默认确定性等步抽样（100k 散点 SVG 11.26 MB → 581 KB，降 19.8x，统计量全量精确一致，`--max-points 0` 可关闭）；修复 `[1e-12, 3e-12]` 极小跨度 `ZeroDivisionError`；热力图共享快速相关引擎。
+- **安装脚本 P0 关键修复与硬核测试门禁**：修复 `scripts/install.ps1` 在 Windows PowerShell 5.1 下 `-LiteralPath` 与 `-Include` 联用误删安装文件的严重 Bug；测试套件迁为进程内执行并新增 `tests/test_invariants.py`（6 组跨脚本属性测试，总计 71 项）；`validate_repo.py` 新增文档-代码契约门禁。
+
 ## [3.3.1] - 2026-12-25
 
 ### 全量审计加固正式发版

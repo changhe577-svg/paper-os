@@ -29,22 +29,18 @@ W_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 DOC_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
-def run_cli(*args: str, env_overrides: dict[str, str | None] | None = None) -> subprocess.CompletedProcess[str]:
-    env = dict(os.environ)
-    env.pop("PAPER_OS_MAILTO", None)
-    if env_overrides:
-        for k, v in env_overrides.items():
-            if v is None:
-                env.pop(k, None)
-            else:
-                env[k] = v
-    return subprocess.run(
-        [sys.executable, "-B", str(VERIFY_PY), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_utils import run_script_in_process
+import verify_refs as _verify_refs_mod
+
+
+def run_cli(*args: str, env_overrides: dict[str, str | None] | None = None):
+    return run_script_in_process(
+        _verify_refs_mod,
+        args,
+        env_overrides=env_overrides,
+        strip_env_keys=("PAPER_OS_MAILTO",),
     )
 
 

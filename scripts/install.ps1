@@ -75,11 +75,16 @@ foreach ($t in $Targets) {
                 }
             }
             Copy-Item -Path $src -Destination $dst -Recurse -Force
-            # 清理不应随包安装的 Python 字节码缓存
-            Get-ChildItem -LiteralPath $dst -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
+            # 清理不应随包安装的 Python 字节码缓存（严禁 -LiteralPath 与 -Include 联用，PS 5.1 会忽略 -Include 误删全部文件）
+            Get-ChildItem -LiteralPath $dst -Recurse -Directory -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -eq "__pycache__" } |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-            Get-ChildItem -LiteralPath $dst -Recurse -File -Include "*.pyc", "*.pyo" -ErrorAction SilentlyContinue |
+            Get-ChildItem -LiteralPath $dst -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -in @(".pyc", ".pyo") } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path -LiteralPath (Join-Path $dst "SKILL.md"))) {
+                throw "安装自检失败：目标目录缺少 SKILL.md ($dst)"
+            }
             Write-Host "  [OK] Installed $sk -> $dst" -ForegroundColor Green
         } else {
             if (Test-Path -LiteralPath $dst) {

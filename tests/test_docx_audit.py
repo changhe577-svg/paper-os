@@ -66,14 +66,14 @@ def build_sample_docx(
             )
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-B", str(AUDIT_PY), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_utils import run_script_in_process
+import docx_audit as _docx_audit_mod
+
+
+def run_cli(*args: str):
+    return run_script_in_process(_docx_audit_mod, args)
 
 
 class TestDocxAudit(unittest.TestCase):
@@ -467,26 +467,45 @@ class TestDocxAudit(unittest.TestCase):
 
     def test_ooxml_stdlib_recipe_from_reference_doc(self) -> None:
         doc_text = OOXML_DOC.read_text(encoding="utf-8")
-        blocks = re.findall(r"```python\n(.*?)```", doc_text, re.DOTALL)
-        self.assertGreaterEqual(len(blocks), 2)
-        ns: dict = {}
-        exec(blocks[1], ns)
-        patch_stdlib = ns["patch_docx_paragraphs_stdlib"]
+        self.assertIn("docx_audit.py patch", doc_text)
 
         orig_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>封面</w:t></w:r></w:p>
         <w:p><w:r><w:t>如图 1 所示，团队完成了对流程的优化，耗时由 30 分钟降至 12 分钟。</w:t></w:r></w:p>
         <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 耗时变化</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>旧表值 12</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
         <w:sectPr/>
         """
         orig = self.tmp_dir / "stdlib_orig.docx"
         patched = self.tmp_dir / "stdlib_patched.docx"
         build_sample_docx(orig, orig_body)
 
-        with self.assertRaises(ValueError):
-            patch_stdlib(str(orig), str(patched), {2: "非法覆写图片段"})
+        # 1. 禁止覆写输入文件
+        p_self = self.tmp_dir / "patch_self.json"
+        p_self.write_text(json.dumps({"1": "修改正文"}), encoding="utf-8")
+        r_self = run_cli("patch", str(orig), "--patches", str(p_self), "--out", str(orig))
+        self.assertEqual(r_self.returncode, 1)
 
-        patch_stdlib(str(orig), str(patched), {1: "如图 1 所示，团队优化了流程，耗时由 30 分钟降至 12 分钟。"})
+        # 2. 禁止修改受保护节点段落（P2 含 drawing）
+        p_prot = self.tmp_dir / "patch_prot.json"
+        p_prot.write_text(json.dumps({"2": "非法覆写图片段"}), encoding="utf-8")
+        r_prot = run_cli("patch", str(orig), "--patches", str(p_prot), "--out", str(patched))
+        self.assertEqual(r_prot.returncode, 1)
+
+        # 3. 默认拦截锁定封面段（P0）
+        p_lock = self.tmp_dir / "patch_lock.json"
+        p_lock.write_text(json.dumps({"0": "非法改动封面"}), encoding="utf-8")
+        r_lock = run_cli("patch", str(orig), "--patches", str(p_lock), "--out", str(patched))
+        self.assertEqual(r_lock.returncode, 1)
+
+        # 4. 正常原地精修正文 + 表格单元格并通过 verify
+        p_ok = self.tmp_dir / "patch_ok.json"
+        p_ok.write_text(
+            json.dumps({"1": "如图 1 所示，团队优化了流程，耗时由 30 分钟降至 12 分钟。", "T0R0C0P0": "新表值 12"}),
+            encoding="utf-8",
+        )
+        r_ok = run_cli("patch", str(orig), "--patches", str(p_ok), "--out", str(patched))
+        self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
         ver = run_cli("verify", str(orig), str(patched), "--allowed-paragraphs", "1")
         self.assertEqual(ver.returncode, 0, ver.stdout)
 

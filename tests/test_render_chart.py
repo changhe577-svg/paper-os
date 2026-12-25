@@ -20,14 +20,14 @@ ROOT = Path(__file__).resolve().parent.parent
 CHART_PY = ROOT / "skills" / "paper-os" / "scripts" / "render_chart.py"
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-B", str(CHART_PY), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_utils import run_script_in_process
+import render_chart as _render_chart_mod
+
+
+def run_cli(*args: str):
+    return run_script_in_process(_render_chart_mod, args)
 
 
 def assert_valid_svg(tc: unittest.TestCase, svg_path: Path) -> ET.Element:
@@ -317,12 +317,18 @@ class TestRenderChart(unittest.TestCase):
         assert_valid_svg(self, out_hm)
         self.assertIn("布局提醒", r_hm.stdout)
 
-        # 4) P2: 大样本散点（6000 点）触发体积预警，且 --max-points 确定性抽样控制体积但全量算 n
+        # 4) P2: 大样本散点（6000 点）默认自动等步抽样至 5000 点（全量算 n），显式 --max-points 0 触发全量体积预警
         big_csv = self.tmp_dir / "big_scatter.csv"
         big_lines = ["X,Y"] + [f"{i},{i * 0.5 + (i % 5)}" for i in range(1, 6001)]
         big_csv.write_text("\n".join(big_lines), encoding="utf-8")
+        out_big_auto = self.tmp_dir / "big_auto.svg"
+        r_auto = run_cli("scatter", str(big_csv), "--x", "X", "--y", "Y", "--out", str(out_big_auto))
+        self.assertEqual(r_auto.returncode, 0, r_auto.stdout + r_auto.stderr)
+        self.assertIn("抽样绘制", r_auto.stdout)
+        self.assertIn("n = 6000", out_big_auto.read_text(encoding="utf-8"))
+
         out_big_warn = self.tmp_dir / "big_warn.svg"
-        r_bw = run_cli("scatter", str(big_csv), "--x", "X", "--y", "Y", "--out", str(out_big_warn))
+        r_bw = run_cli("scatter", str(big_csv), "--x", "X", "--y", "Y", "--max-points", "0", "--out", str(out_big_warn))
         self.assertEqual(r_bw.returncode, 0, r_bw.stdout + r_bw.stderr)
         self.assertIn("大体积 SVG 预警", r_bw.stdout)
 

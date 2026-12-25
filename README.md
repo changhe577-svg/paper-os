@@ -213,7 +213,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 | **Round 4** | [Issue #4](https://github.com/changhe577-svg/paper-os/issues/4) | 0→1 完整本科论文模拟跑暴露 **4 个阶段衔接缺口 + 4 项细节**：`embed-svg` 矢量直入 Word、`--export-dims` 维度分直连绘图、草稿组装防重复表题规范、`word-count` 字数门禁与口径一致性标注 |
 | **Round 5** | [Issue #7](https://github.com/changhe577-svg/paper-os/issues/7) | 一次性全量深挖 **P0 × 7 + P1 × 30 + P2 批量加固**：四脚本统一 `--out` 覆写输入保护、Zip Bomb 上限、SVG `<script>`/外部引用清洗、`.xlsx` 1904/`t="n"` 日期/缺失表/隐藏表/公式/合并单元格、量表越界与重项拦截、SPSS 偏度、隐私列零泄露、`scatter`/`line` `clipPath` 与缺口断开、全量门禁与 6 节点 CI（含 Python 3.13 + Action SHA 固定） |
 
-> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **65 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图可通过 `scripts/generate_showcase.py` 一键复现**。
+> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖）** + **71 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图可通过 `scripts/generate_showcase.py` 一键复现**。
 
 ---
 

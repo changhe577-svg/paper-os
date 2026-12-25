@@ -22,14 +22,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PROFILE_PY = ROOT / "skills" / "paper-os" / "scripts" / "profile_data.py"
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-B", str(PROFILE_PY), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_utils import run_script_in_process
+import profile_data as _profile_data_mod
+
+
+def run_cli(*args: str):
+    return run_script_in_process(_profile_data_mod, args)
 
 
 def _col_letter(idx: int) -> str:

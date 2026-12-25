@@ -18,14 +18,41 @@
 from __future__ import annotations
 
 import sys
-
 if sys.version_info < (3, 10):
-    sys.stderr.write(
-        f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前版本: {sys.version.split()[0]}），请升级 Python 后重试。\n"
-    )
-    raise SystemExit(1)
+    raise SystemExit(f"[ERROR] paper-os 脚本需要 Python >= 3.10（当前: {sys.version.split()[0]}）")
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from _common import (  # noqa: E402
+    MAX_ZIP_COMPRESSION_RATIO,
+    MAX_ZIP_ENTRIES,
+    MAX_ZIP_SINGLE_BYTES,
+    MAX_ZIP_TOTAL_BYTES,
+    REF_SECTION_HEADING_RE,
+    SECTION_NUM_PREFIX as _REF_HEADING_PREFIX,
+    W,
+    W_NS,
+    add_output_args,
+    assert_safe_output_path as _assert_safe_output_path,
+    configure_stdio,
+    extract_paragraph_text,
+    is_heading_paragraph,
+    iter_docx_block_elements,
+    iter_table_cells_recursive,
+    local_name as _local_name,
+    print_truncated_lines,
+    read_text_auto_encoding as _common_read_text_auto_encoding,
+    safe_xml_fromstring,
+    safe_zip_read as _safe_zip_read,
+    validate_zip_safety as _validate_zip_safety,
+    write_json_out,
+)
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import difflib
 import ipaddress
 import json
@@ -38,24 +65,17 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter
-from pathlib import Path
 from typing import Any
-
-W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-W = f"{{{W_NS}}}"
-
-# Zip 解压安全上限（防 Zip Bomb）
-MAX_ZIP_ENTRIES = 2000
-MAX_ZIP_SINGLE_BYTES = 50 * 1024 * 1024
-MAX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024
-MAX_ZIP_COMPRESSION_RATIO = 100.0
 
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
 TRUSTED_OPENALEX_HOSTS = {"api.openalex.org", "localhost"}
-SCRIPT_VERSION = "3.3.0"
+SCRIPT_VERSION = "3.3.1"
 REPO_URL = "https://github.com/changhe577-svg/paper-os"
 USER_AGENT = f"paper-os/{SCRIPT_VERSION} ({REPO_URL})"
+DOI_CACHE_TTL_SEC = 7 * 86400
+DEFAULT_DOI_WORKERS = 6
+SUPPORTED_STYLES = ("gbt7714", "apa7", "ieee", "bibtex")
 
 # 识别正文中的顺序编码引用，如 [1]、[1,3]、[2-5]、[1, 3–5]（排除数组赋值 "= [1, 2]" 与字母/下划线直接下标）
 INLINE_CITE_BRACKET_RE = re.compile(
@@ -63,13 +83,8 @@ INLINE_CITE_BRACKET_RE = re.compile(
 )
 # 识别文末参考文献行首编号，如 [1] ... 或 1. ...
 REF_LINE_NUM_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)\.)\s+\S")
-# 识别参考文献节标题（支持编号式如“5 参考文献”“五、参考文献”“第5章 参考文献”“5. References”与尾随冒号）
-_REF_HEADING_PREFIX = (
-    r"(?:第\s*[一二三四五六七八九十百\d]+\s*[章节部分]\s*|"
-    r"(?:\d+(?:\.\d+)*|[一二三四五六七八九十]+)\s*[\.、．\s]\s*)"
-)
-REF_SECTION_HEADING_RE = re.compile(
-    rf"^(?:{_REF_HEADING_PREFIX})?(?:参\s*考\s*文\s*献|References?|Bibliography)\s*[:：]?\s*$",
+END_REF_SECTION_RE = re.compile(
+    rf"^(?:{_REF_HEADING_PREFIX})?(?:致\s*谢|谢\s*辞|Acknowledgements?|附\s*录|Appendix)\s*[:：]?\s*$",
     re.IGNORECASE,
 )
 LOW_MATCH_THRESHOLD = 0.55
@@ -79,23 +94,24 @@ SECONDARY_WORK_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# APA 著者-出版年识别正则
+# APA 著者-出版年识别正则（支持复姓如 van der Linden 与 2-12 字中文机构著者）
 PAREN_GROUP_RE = re.compile(r"[（(]([^()（）\n]{4,160})[)）]")
+_EN_SURNAME = r"(?:(?:van|von|de|del|la|le|da|di|der|den)\s+)*[A-Z][A-Za-z'\-]+"
 APA_EN_SEG_RE = re.compile(
-    r"^(?:(?:e\.g\.|see|cf\.|cited\s+in|如|见)\s*[,，]?\s*)?"
-    r"([A-Z][A-Za-z'\-]+)(?:\s+(?:et\s+al\.?|(?:&|and)\s+[A-Z][A-Za-z'\-]+))?"
+    rf"^(?:(?:e\.g\.|see|cf\.|cited\s+in|如|见)\s*[,，]?\s*)?"
+    rf"({_EN_SURNAME})(?:\s+(?:et\s+al\.?|(?:&|and)\s+{_EN_SURNAME}))?"
     r"\s*,\s*((?:19|20)\d{2}[a-z]?)(?:\s*[,:]\s*(?:pp?\.\s*)?[\d\-–]+)?$"
 )
 APA_ZH_SEG_RE = re.compile(
     r"^(?:(?:如|见|参见)\s*)?"
-    r"([\u4e00-\u9fff]{2,5})(?:等|[、和与&][\u4e00-\u9fff]{2,5})?"
+    r"([\u4e00-\u9fff]{2,12})(?:等|[、和与&][\u4e00-\u9fff]{2,12})?"
     r"\s*[,，]\s*((?:19|20)\d{2}[a-z]?)$"
 )
 APA_EN_NARRATIVE_RE = re.compile(
-    r"\b([A-Z][A-Za-z'\-]+)(?:\s+et\s+al\.?|\s+(?:&|and)\s+[A-Z][A-Za-z'\-]+)?\s*\(((?:19|20)\d{2}[a-z]?)\)"
+    rf"\b({_EN_SURNAME})(?:\s+et\s+al\.?|\s+(?:&|and)\s+{_EN_SURNAME})?\s*\(((?:19|20)\d{{2}}[a-z]?)\)"
 )
-APA_REF_EN_AUTHOR_RE = re.compile(r"^\s*([A-Z][A-Za-z'\-]+)(?:\s*[,.]|\s+[A-Z])")
-APA_REF_ZH_AUTHOR_RE = re.compile(r"^\s*([\u4e00-\u9fff]{2,5})(?:[，,、.\s（(]|等)")
+APA_REF_EN_AUTHOR_RE = re.compile(rf"^\s*({_EN_SURNAME})(?:\s*[,.]|\s+[A-Z])")
+APA_REF_ZH_AUTHOR_RE = re.compile(r"^\s*([\u4e00-\u9fff]{2,12})(?:[，,、.\s（(]|等)")
 APA_REF_YEAR_RE = re.compile(r"[（(]((?:19|20)\d{2}[a-z]?)[)）]")
 NON_AUTHOR_EN_WORDS = {
     "figure", "table", "fig", "tab", "section", "chapter", "model", "phase",
@@ -173,65 +189,6 @@ def _http_get_json(
     raise RuntimeError(f"{service_name} 未知请求异常")
 
 
-def _validate_zip_safety(zf: zipfile.ZipFile, label: str) -> None:
-    infos = zf.infolist()
-    if len(infos) > MAX_ZIP_ENTRIES:
-        raise ValueError(f"安全拦截：{label} 条目数异常过多 ({len(infos)} > {MAX_ZIP_ENTRIES})，疑似 Zip Bomb")
-    total_size = 0
-    for info in infos:
-        if info.file_size > MAX_ZIP_SINGLE_BYTES:
-            raise ValueError(
-                f"安全拦截：{label} 中 {info.filename} 解压体积超限 "
-                f"({info.file_size / (1024 * 1024):.1f} MB > {MAX_ZIP_SINGLE_BYTES // (1024 * 1024)} MB)"
-            )
-        total_size += info.file_size
-        if total_size > MAX_ZIP_TOTAL_BYTES:
-            raise ValueError(f"安全拦截：{label} 总解压体积超限，疑似 Zip Bomb")
-        if info.file_size > 5 * 1024 * 1024:
-            ratio = info.file_size / max(info.compress_size, 1)
-            if ratio > MAX_ZIP_COMPRESSION_RATIO:
-                raise ValueError(
-                    f"安全拦截：{label} 中 {info.filename} 压缩比异常 ({ratio:.0f}:1)，疑似 Zip Bomb"
-                )
-
-
-def _safe_zip_read(zf: zipfile.ZipFile, member: str, max_bytes: int = MAX_ZIP_SINGLE_BYTES) -> bytes:
-    chunks: list[bytes] = []
-    total = 0
-    with zf.open(member, "r") as fp:
-        while True:
-            buf = fp.read(65536)
-            if not buf:
-                break
-            total += len(buf)
-            if total > max_bytes:
-                raise ValueError(f"安全拦截：解压 {member} 实际字节数超出上限，疑似 Zip Bomb")
-            chunks.append(buf)
-    return b"".join(chunks)
-
-
-def _assert_safe_output_path(
-    out_path: Path | None,
-    input_paths: list[Path | None],
-    *,
-    no_clobber: bool = False,
-    warn_overwrite: bool = True,
-) -> None:
-    if out_path is None:
-        return
-    out_res = out_path.resolve()
-    for inp in input_paths:
-        if inp is not None and inp.resolve() == out_res:
-            raise ValueError(
-                f"安全拦截：禁止通过 --out 直接覆写输入文件（{out_path}），请指定新的输出文件路径。"
-            )
-    if out_path.exists():
-        if no_clobber:
-            raise ValueError(f"目标输出文件已存在且已启用 --no-clobber，拒绝覆写: {out_path}")
-        if warn_overwrite:
-            print(f"[提示] 将覆写已存在的输出文件: {out_path}", file=sys.stderr)
-
-
 def _clean_doi(raw: str) -> str:
     s = raw.strip()
     # 清理前导引号/括号与协议前缀
@@ -287,81 +244,54 @@ def _given_to_initials(given: str) -> str:
     return " ".join(initials)
 
 
-def _format_author_gbt7714(author: str, structured: dict[str, str] | None = None) -> str:
-    """按 GB/T 7714-2015 规范格式化单名作者（中文保留原名，外文统一为 姓 + 名首字母缩写）。"""
+def _split_author_name(author: str, structured: dict[str, str] | None = None, *, family_first_default: bool = False) -> tuple[str | None, str, str]:
+    """统一作者姓名拆解：返回 (literal_or_cjk, family, given)，消除 GB/T 7714 / APA 7 / IEEE 三处重复解析。"""
     if structured:
         if structured.get("literal"):
-            return structured["literal"].strip()
-        family = structured.get("family", "").strip()
-        given = structured.get("given", "").strip()
+            return structured["literal"].strip(), "", ""
+        family, given = structured.get("family", "").strip(), structured.get("given", "").strip()
         if re.search(r"[\u4e00-\u9fff]", family + given):
-            return f"{family}{given}".strip()
-        if family and given:
-            inits = _given_to_initials(given)
-            return f"{family} {inits}".strip() if inits else family
-        return family or given
-
+            return f"{family}{given}".strip(), "", ""
+        return None, family, given
     raw = _collapse_ws(author)
     if not raw or re.search(r"[\u4e00-\u9fff]", raw):
-        return raw
-
-    # 格式：Family, Given Middle
+        return raw, "", ""
     if "," in raw:
-        family, given = [p.strip() for p in raw.split(",", 1)]
-        inits = _given_to_initials(given)
-        return f"{family} {inits}".strip() if inits else family
-
+        fam, giv = [p.strip() for p in raw.split(",", 1)]
+        return None, fam, giv
     parts = raw.split()
     if len(parts) == 1:
-        return parts[0]
+        return parts[0], "", ""
+    if family_first_default or all(re.fullmatch(r"[A-Za-z]\.?", p) for p in parts[1:]):
+        return None, parts[0].rstrip(","), " ".join(parts[1:])
+    return None, parts[-1].rstrip(","), " ".join(parts[:-1])
 
-    # 判断顺序：若首词不含句点且后续词全为缩写或形如 Crossref "Family Given..."，则首词作姓、后词缩写
-    family = parts[0].rstrip(",")
-    inits = _given_to_initials(" ".join(parts[1:]))
-    return f"{family} {inits}".strip() if inits else family
+
+def _format_author_gbt7714(author: str, structured: dict[str, str] | None = None) -> str:
+    """按 GB/T 7714-2015 规范格式化单名作者（中文原样，外文统一为 姓 + 名首字母缩写）。"""
+    lit, family, given = _split_author_name(author, structured, family_first_default=True)
+    if lit is not None:
+        return lit
+    inits = _given_to_initials(given)
+    return f"{family} {inits}".strip() if (family and inits) else (family or given)
 
 
 def _format_author_apa7(author: str, structured: dict[str, str] | None = None) -> str:
-    """按 APA 7.0 规范格式化单名作者（中文保留原名，外文规范为 Family, G. M.）。"""
-    def _dotted_initials(given: str) -> str:
-        inits = _given_to_initials(given)
-        return " ".join(f"{ch}." for ch in inits.split()) if inits else ""
+    """按 APA 7.0 规范格式化单名作者（中文原样，外文规范为 Family, G. M.）。"""
+    lit, family, given = _split_author_name(author, structured, family_first_default=False)
+    if lit is not None:
+        return lit
+    inits = " ".join(f"{ch}." for ch in _given_to_initials(given).split())
+    return f"{family}, {inits}".strip() if (family and inits) else (family or given)
 
-    if structured:
-        if structured.get("literal"):
-            return structured["literal"].strip()
-        family = structured.get("family", "").strip()
-        given = structured.get("given", "").strip()
-        if re.search(r"[\u4e00-\u9fff]", family + given):
-            return f"{family}{given}".strip()
-        if family and given:
-            inits = _dotted_initials(given)
-            return f"{family}, {inits}".strip() if inits else family
-        return family or given
 
-    raw = _collapse_ws(author)
-    if not raw or re.search(r"[\u4e00-\u9fff]", raw):
-        return raw
-
-    if "," in raw:
-        family, given = [p.strip() for p in raw.split(",", 1)]
-        inits = _dotted_initials(given)
-        return f"{family}, {inits}".strip() if inits else family
-
-    parts = raw.split()
-    if len(parts) == 1:
-        return parts[0]
-
-    # 若后续词全部是单字母/缩写（如 "Smith J" 或 "Zeithaml V A"），视为 "Family Initials"
-    if all(re.fullmatch(r"[A-Za-z]\.?", p) for p in parts[1:]):
-        family = parts[0].rstrip(",")
-        inits = _dotted_initials(" ".join(parts[1:]))
-        return f"{family}, {inits}".strip() if inits else family
-
-    # 普通英文全名 "Given Middle Family" -> "Family, G. M."
-    family = parts[-1].rstrip(",")
-    inits = _dotted_initials(" ".join(parts[:-1]))
-    return f"{family}, {inits}".strip() if inits else family
+def _format_author_ieee(author: str, structured: dict[str, str] | None = None) -> str:
+    """按 IEEE 规范格式化单名作者（中文原样，外文规范为 G. M. Family）。"""
+    lit, family, given = _split_author_name(author, structured, family_first_default=False)
+    if lit is not None:
+        return lit
+    inits = " ".join(f"{ch}." for ch in _given_to_initials(given).split())
+    return f"{inits} {family}".strip() if (family and inits) else (family or given)
 
 
 def _normalize_authors_list(meta: dict[str, Any]) -> list[str]:
@@ -540,9 +470,12 @@ def format_citation(
     if not raw_authors:
         raw_authors = ["Unknown"]
 
-    title = _collapse_ws(str(meta.get("title") or "Untitled")).rstrip(".")
-    journal = _collapse_ws(str(meta.get("journal") or "")).rstrip(".")
-    booktitle = _collapse_ws(str(meta.get("booktitle") or "")).rstrip(".")
+    title_raw = _collapse_ws(str(meta.get("title") or "Untitled"))
+    title = title_raw.rstrip(".")
+    journal_raw = _collapse_ws(str(meta.get("journal") or ""))
+    journal = journal_raw.rstrip(".")
+    booktitle_raw = _collapse_ws(str(meta.get("booktitle") or ""))
+    booktitle = booktitle_raw.rstrip(".")
     school = _collapse_ws(str(meta.get("school") or meta.get("institution") or "")).rstrip(".")
     publisher = _collapse_ws(str(meta.get("publisher") or "")).rstrip(".")
     address = _collapse_ws(str(meta.get("address") or "")).rstrip(".")
@@ -686,6 +619,60 @@ def format_citation(
             core = f"{core} {url_val}"
         return _clean_double_punct(core)
 
+    if style == "ieee":
+        prefix = f"[{index}] " if index is not None else ""
+        ieee_authors = [
+            _format_author_ieee(name, structured_list[i] if i < len(structured_list) else None)
+            for i, name in enumerate(raw_authors)
+        ]
+        if len(ieee_authors) == 1:
+            auth_str = ieee_authors[0]
+        elif len(ieee_authors) == 2:
+            auth_str = f"{ieee_authors[0]} and {ieee_authors[1]}"
+        elif len(ieee_authors) <= 6:
+            auth_str = ", ".join(ieee_authors[:-1]) + f", and {ieee_authors[-1]}"
+        else:
+            auth_str = f"{ieee_authors[0]} et al."
+
+        if gbt_code == "M":
+            pub_parts = [p for p in (address, publisher or journal, year) if p]
+            tail = ", ".join(pub_parts)
+            core = f"{prefix}{auth_str}, {title}" + (f", {tail}" if tail else "") + "."
+        elif gbt_code == "D":
+            deg = "M.S. thesis" if "master" in raw_type else "Ph.D. dissertation"
+            inst = school or publisher or journal
+            tail = ", ".join(p for p in (deg, inst, address, year) if p)
+            core = f'{prefix}{auth_str}, "{title}," {tail}.'
+        elif gbt_code == "C":
+            proc = booktitle or journal
+            c_parts = [f"in {proc}" if proc else ""]
+            if year:
+                c_parts.append(year)
+            if pages:
+                c_parts.append(f"pp. {pages}")
+            tail = ", ".join(p for p in c_parts if p)
+            core = f'{prefix}{auth_str}, "{title}," {tail}.' if tail else f'{prefix}{auth_str}, "{title}."'
+        elif gbt_code == "EB/OL":
+            avail = f"[Online]. Available: {url_val}" if url_val else ""
+            tail = ", ".join(p for p in (publisher or journal, year) if p)
+            core = f'{prefix}{auth_str}, "{title},"' + (f" {tail}." if tail else ".") + (f" {avail}" if avail else "")
+        else:
+            j_parts = [p for p in (journal,) if p]
+            if vol:
+                j_parts.append(f"vol. {vol}")
+            if issue:
+                j_parts.append(f"no. {issue}")
+            if pages:
+                j_parts.append(f"pp. {pages}")
+            if year:
+                j_parts.append(year)
+            tail = ", ".join(j_parts)
+            core = f'{prefix}{auth_str}, "{title}," {tail}.' if tail else f'{prefix}{auth_str}, "{title}."'
+
+        if doi:
+            core = f"{core.rstrip('.')}, doi: {doi}."
+        return _clean_double_punct(core)
+
     if style == "bibtex":
         bib_type_map = {
             "J": "article",
@@ -701,11 +688,11 @@ def format_citation(
             f"  author    = {{{_escape_bibtex_value(' and '.join(raw_authors))}}},",
             f"  title     = {{{_escape_bibtex_value(title)}}},",
         ]
-        if bib_type == "article" and journal:
-            lines.append(f"  journal   = {{{_escape_bibtex_value(journal)}}},")
+        if bib_type == "article" and journal_raw:
+            lines.append(f"  journal   = {{{_escape_bibtex_value(journal_raw)}}},")
         elif bib_type == "inproceedings":
-            if booktitle or journal:
-                lines.append(f"  booktitle = {{{_escape_bibtex_value(booktitle or journal)}}},")
+            if booktitle_raw or journal_raw:
+                lines.append(f"  booktitle = {{{_escape_bibtex_value(booktitle_raw or journal_raw)}}},")
             if publisher:
                 lines.append(f"  publisher = {{{_escape_bibtex_value(publisher)}}},")
         elif bib_type in {"phdthesis", "mastersthesis"}:
@@ -737,18 +724,46 @@ def format_citation(
     raise ValueError(f"不支持的引用格式: {style}")
 
 
+def _default_doi_cache_path() -> Path:
+    env_dir = (os.environ.get("PAPER_OS_CACHE_DIR") or "").strip()
+    base = Path(env_dir) if env_dir else (Path.home() / ".cache" / "paper-os")
+    return base / "doi_cache.json"
+
+
+def _load_doi_cache(cache_path: Path | None) -> dict[str, dict[str, Any]]:
+    if cache_path is None or not cache_path.is_file():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_doi_cache(cache_path: Path | None, cache_data: dict[str, dict[str, Any]]) -> None:
+    if cache_path is None:
+        return
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache_data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def verify_dois(
     dois: list[str],
     style: str,
     api_base: str = DEFAULT_CROSSREF_BASE,
     mailto: str | None = None,
+    *,
+    max_workers: int = DEFAULT_DOI_WORKERS,
+    use_cache: bool = True,
+    cache_path: Path | None = None,
 ) -> dict[str, Any]:
-    items: list[dict[str, Any]] = []
-    verified_cnt = 0
+    # 去重并保持输入顺序
+    unique_jobs: list[tuple[int, str, str]] = []
     seen_dois: set[str] = set()
     dedup_skipped = 0
-    used_bibtex_keys: set[str] = set()
-    idx = 0
     for raw in dois:
         doi = _clean_doi(raw)
         if not doi:
@@ -758,26 +773,66 @@ def verify_dois(
             dedup_skipped += 1
             continue
         seen_dois.add(low)
-        idx += 1
-        url = f"{api_base.rstrip('/')}/{urllib.parse.quote(doi, safe='')}"
+        unique_jobs.append((len(unique_jobs) + 1, raw, doi))
+
+    # 默认仅对官方 Crossref API 或显式传入 cache_path 启用磁盘 TTL 缓存（防止本地测试 mock 污染主目录）
+    effective_cache: Path | None = None
+    if use_cache:
+        if cache_path is not None:
+            effective_cache = cache_path
+        elif api_base.rstrip("/") == DEFAULT_CROSSREF_BASE.rstrip("/"):
+            effective_cache = _default_doi_cache_path()
+
+    cache_store = _load_doi_cache(effective_cache)
+    now_ts = time.time()
+    cache_hits = 0
+    cache_dirty = False
+    base_clean = api_base.rstrip("/")
+
+    def _fetch_one(job: tuple[int, str, str]) -> tuple[int, str, str, str, dict[str, Any] | None, str, bool]:
+        idx, raw, doi = job
+        ckey = f"{base_clean}|{doi.lower()}"
+        cached = cache_store.get(ckey)
+        if isinstance(cached, dict) and (now_ts - float(cached.get("ts", 0))) <= DOI_CACHE_TTL_SEC:
+            c_meta = cached.get("meta")
+            if isinstance(c_meta, dict) and (c_meta.get("title") or c_meta.get("doi")):
+                return (idx, raw, doi, "VERIFIED", dict(c_meta), "", True)
+
+        url = f"{base_clean}/{urllib.parse.quote(doi, safe='')}"
         try:
             payload = _http_get_json(url, service_name="Crossref", mailto=mailto)
             if not isinstance(payload, dict):
                 raise ValueError("API 返回非 JSON 对象")
             msg = payload.get("message") if "message" in payload else payload
             if not isinstance(msg, dict) or not msg or not (msg.get("title") or msg.get("DOI")):
-                items.append(
-                    {
-                        "input": raw,
-                        "doi": doi,
-                        "status": "INVALID_RESPONSE",
-                        "note": "[待核验] API 返回空响应或缺少有效书目字段",
-                    }
-                )
-                continue
+                return (idx, raw, doi, "INVALID_RESPONSE", None, "[待核验] API 返回空响应或缺少有效书目字段", False)
             meta = _parse_crossref_work(msg)
             if not meta.get("doi"):
                 meta["doi"] = doi
+            return (idx, raw, doi, "VERIFIED", meta, "", False)
+        except urllib.error.HTTPError as exc:
+            status = "NOT_FOUND" if exc.code == 404 else f"HTTP_{exc.code}"
+            return (idx, raw, doi, status, None, "[待核验] Crossref 未匹配该 DOI", False)
+        except Exception as exc:
+            return (idx, raw, doi, "ERROR", None, f"[待核验] 请求异常: {exc}", False)
+
+    workers = max(1, min(12, int(max_workers), max(len(unique_jobs), 1)))
+    if workers == 1 or len(unique_jobs) <= 1:
+        fetched = [_fetch_one(j) for j in unique_jobs]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            fetched = list(ex.map(_fetch_one, unique_jobs))
+
+    items: list[dict[str, Any]] = []
+    verified_cnt = 0
+    used_bibtex_keys: set[str] = set()
+    for idx, raw, doi, status, meta, note, from_cache in fetched:
+        if from_cache:
+            cache_hits += 1
+        if status == "VERIFIED" and meta is not None:
+            if effective_cache is not None and not from_cache:
+                cache_store[f"{base_clean}|{doi.lower()}"] = {"ts": now_ts, "meta": meta}
+                cache_dirty = True
             formatted = format_citation(meta, style=style, index=idx, used_bibtex_keys=used_bibtex_keys)
             missing = detect_missing_fields(meta)
             verified_cnt += 1
@@ -786,16 +841,17 @@ def verify_dois(
                     "input": raw,
                     "doi": doi,
                     "status": "VERIFIED",
+                    "cached": from_cache,
                     "meta": meta,
                     "formatted": formatted,
                     "missing_fields": missing,
                 }
             )
-        except urllib.error.HTTPError as exc:
-            status = "NOT_FOUND" if exc.code == 404 else f"HTTP_{exc.code}"
-            items.append({"input": raw, "doi": doi, "status": status, "note": "[待核验] Crossref 未匹配该 DOI"})
-        except Exception as exc:
-            items.append({"input": raw, "doi": doi, "status": "ERROR", "note": f"[待核验] 请求异常: {exc}"})
+        else:
+            items.append({"input": raw, "doi": doi, "status": status, "note": note})
+
+    if cache_dirty:
+        _save_doi_cache(effective_cache, cache_store)
 
     return {
         "style": style,
@@ -803,6 +859,7 @@ def verify_dois(
         "verified": verified_cnt,
         "unverified": len(items) - verified_cnt,
         "deduplicated_skipped": dedup_skipped,
+        "cache_hits": cache_hits,
         "items": items,
     }
 
@@ -1059,15 +1116,10 @@ def search_by_title(
 def _read_text_auto_encoding(path: Path) -> str:
     if not path.is_file():
         raise FileNotFoundError(f"题录文件不存在: {path}")
-    raw = path.read_bytes()
-    if not raw.strip():
+    text = _common_read_text_auto_encoding(path, strict=True)
+    if not text.strip():
         raise ValueError(f"题录文件为空: {path.name}")
-    for enc in ("utf-8-sig", "utf-8", "gb18030"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    raise ValueError(f"题录文件编码无法识别（非 UTF-8 / GB18030）: {path.name}")
+    return text
 
 
 def _split_bibtex_authors(raw: str) -> list[str]:
@@ -1402,23 +1454,11 @@ def import_bibliography_file(path: Path, style: str = "gbt7714") -> dict[str, An
 
 
 def _extract_p_text_clean(p_elem: ET.Element) -> str:
-    parts: list[str] = []
-
-    def walk(node: ET.Element) -> None:
-        lname = node.tag.rsplit("}", 1)[-1]
-        if lname in {"del", "delText", "instrText", "pPr", "rPr"}:
-            return
-        if lname == "t" and node.text:
-            parts.append(node.text)
-        for c in node:
-            walk(c)
-
-    walk(p_elem)
-    return "".join(parts).strip()
+    return extract_paragraph_text(p_elem).strip()
 
 
 def _extract_docx_paragraphs(path: Path) -> tuple[list[tuple[bool, str]], list[str]]:
-    """只读提取 .docx 正文/表格段落 (is_heading, text) 及脚注/尾注文本，含 Zip Bomb 安全校验。"""
+    """只读提取 .docx 正文/内容控件(<w:sdt>)/嵌套表格段落及脚注/尾注文本（复用 _common 安全底座）。"""
     if not path.is_file():
         raise FileNotFoundError(f"文件不存在: {path}")
     try:
@@ -1430,17 +1470,17 @@ def _extract_docx_paragraphs(path: Path) -> tuple[list[tuple[bool, str]], list[s
         names = set(zf.namelist())
         if "word/document.xml" not in names:
             raise ValueError(f"无效的 .docx 文件（缺少 word/document.xml）: {path.name}")
-        root = ET.fromstring(_safe_zip_read(zf, "word/document.xml"))
+        root = safe_xml_fromstring(_safe_zip_read(zf, "word/document.xml"), "word/document.xml")
         note_texts: list[str] = []
         for note_part, note_tag in (("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote")):
             if note_part not in names:
                 continue
             try:
-                nroot = ET.fromstring(_safe_zip_read(zf, note_part))
+                nroot = safe_xml_fromstring(_safe_zip_read(zf, note_part), note_part)
             except ET.ParseError:
                 continue
             for n_el in nroot:
-                if n_el.tag.rsplit("}", 1)[-1] != note_tag:
+                if _local_name(n_el.tag) != note_tag:
                     continue
                 if (n_el.attrib.get(f"{W}type") or "").lower() in {"separator", "continuationseparator", "continuationnotice"}:
                     continue
@@ -1454,27 +1494,21 @@ def _extract_docx_paragraphs(path: Path) -> tuple[list[tuple[bool, str]], list[s
         raise ValueError("word/document.xml 缺少 w:body")
 
     out: list[tuple[bool, str]] = []
-    for child in list(body):
-        if child.tag == f"{W}p":
+    for btype, child, meta in iter_docx_block_elements(body):
+        if btype == "p":
+            if meta.get("sdt_is_toc"):
+                continue
             ppr = child.find(f"{W}pPr")
             style = ""
-            has_outline = False
             if ppr is not None:
                 ps = ppr.find(f"{W}pStyle")
                 if ps is not None:
                     style = ps.attrib.get(f"{W}val", "")
-                has_outline = ppr.find(f"{W}outlineLvl") is not None
-            is_heading = (
-                has_outline
-                or any(k in style.lower() for k in ("heading", "title"))
-                or "标题" in style
-            )
-            out.append((is_heading, _extract_p_text_clean(child)))
-        elif child.tag == f"{W}tbl":
-            # 提取表格内段落，确保表格里的引用与表格排版的参考文献条目均可见
-            for tr in child.findall(f"{W}tr"):
-                for tc in tr.findall(f"{W}tc"):
-                    for tp in tc.findall(f"{W}p"):
+            out.append((is_heading_paragraph(child, style), _extract_p_text_clean(child)))
+        elif btype == "tbl":
+            for _, _, _, tc in iter_table_cells_recursive(child):
+                for bt, tp, _ in iter_docx_block_elements(tc):
+                    if bt == "p":
                         txt = _extract_p_text_clean(tp)
                         if txt:
                             out.append((False, txt))
@@ -1573,7 +1607,10 @@ def audit_docx_citations(path: Path) -> dict[str, Any]:
             in_refs = True
             has_ref_heading = True
             continue
-        if in_refs and is_heading and not REF_SECTION_HEADING_RE.fullmatch(text):
+        if in_refs and (
+            (is_heading and not REF_SECTION_HEADING_RE.fullmatch(text))
+            or END_REF_SECTION_RE.fullmatch(text)
+        ):
             in_refs = False
 
         if "[待核验]" in text or "【待核验】" in text:
@@ -1594,7 +1631,6 @@ def audit_docx_citations(path: Path) -> dict[str, Any]:
                 if apa_k:
                     ref_apa_keys.append(apa_k)
 
-    # 脚注/尾注中同样可能存在正文引用或未核验标记
     for ntxt in note_texts:
         if "[待核验]" in ntxt or "【待核验】" in ntxt:
             unverified_marks.append(ntxt[:60])
@@ -1606,178 +1642,103 @@ def audit_docx_citations(path: Path) -> dict[str, Any]:
     has_num = bool(body_num_citations or ref_numbers)
     has_apa = bool(body_apa_citations or ref_apa_keys)
 
-    # 1) 数字 + APA 著者年混排：两者全部审计，绝不忽略著者年
-    if has_num and has_apa:
-        ref_counter = Counter(ref_numbers)
-        ref_set = set(ref_numbers)
-        cited_set = set(body_num_citations.keys())
-        dangling_num = sorted(cited_set - ref_set)
-        uncited_num = sorted(ref_set - cited_set)
-        dup_num = sorted(n for n, c in ref_counter.items() if c > 1)
-        missing_seq = sorted(set(range(1, max(ref_numbers) + 1)) - ref_set) if ref_numbers else []
-
-        ref_counter_apa = Counter(ref_apa_keys)
-        ref_set_apa = set(ref_apa_keys)
-        cited_set_apa = set(body_apa_citations.keys())
-        dangling_apa = sorted(cited_set_apa - ref_set_apa)
-        uncited_apa = sorted(ref_set_apa - cited_set_apa)
-        dup_apa = sorted(k for k, c in ref_counter_apa.items() if c > 1)
-
-        failures: list[str] = []
-        if dangling_num:
-            failures.append(f"正文顺序编码引用了参考文献表中不存在的编号: {dangling_num}")
-        if dup_num:
-            failures.append(f"参考文献表存在重复编号: {dup_num}")
-        if missing_seq:
-            failures.append(f"参考文献编号存在跳号: {missing_seq}")
-        if dangling_apa:
-            failures.append(f"正文引用的著者-出版年条目未在参考文献表找到: {dangling_apa}")
-        if dup_apa:
-            failures.append(f"参考文献表存在同著者同年份重复条目: {dup_apa}")
-        if unverified_marks:
-            failures.append(f"文档仍残留 {len(unverified_marks)} 处 [待核验] 标记")
-
-        warnings = [
-            "检测到正文/参考文献混用了顺序编码 [n] 与著者-出版年 (Author, Year) 两种引用体制，请按目标规范统一。"
+    if not has_num and not has_apa:
+        failures = [
+            f"检测到参考文献节（{len(ref_raw_lines)} 行），但既不符合顺序编码制 [n] 也不符合 APA 著者-出版年制，未完成有效审计"
+            if (has_ref_heading and ref_raw_lines)
+            else "未检测到任何可审计的顺序编码 [n] 或 APA 著者-出版年引用与参考文献条目，禁止空转 PASS"
         ]
-        if uncited_num:
-            warnings.append(f"顺序编码参考文献中有 {len(uncited_num)} 条未被正文显式引用: {uncited_num}")
-        if uncited_apa:
-            warnings.append(f"著者-出版年参考文献中有 {len(uncited_apa)} 条未被正文显式引用: {uncited_apa}")
-
-        return {
-            "file": str(path),
-            "citation_system": "mixed",
-            "passed": len(failures) == 0,
-            "summary": {
-                "inline_unique_cited": len(cited_set) + len(cited_set_apa),
-                "inline_total_mentions": sum(body_num_citations.values()) + sum(body_apa_citations.values()),
-                "references_listed": len(ref_numbers) + len(ref_apa_keys),
-                "dangling_citations": dangling_num + dangling_apa,
-                "uncited_references": uncited_num + uncited_apa,
-                "duplicate_ref_numbers": dup_num + dup_apa,
-                "missing_sequence_numbers": missing_seq,
-                "unverified_markers_count": len(unverified_marks),
-            },
-            "failures": failures,
-            "warnings": warnings,
-        }
-
-    # 2) 纯顺序编码体制
-    if has_num:
-        citation_system = "numeric"
-        ref_counter = Counter(ref_numbers)
-        ref_set = set(ref_numbers)
-        cited_set = set(body_num_citations.keys())
-
-        dangling = sorted(cited_set - ref_set)
-        uncited = sorted(ref_set - cited_set)
-        duplicates = sorted(n for n, c in ref_counter.items() if c > 1)
-        missing_seq = sorted(set(range(1, max(ref_numbers) + 1)) - ref_set) if ref_numbers else []
-
-        failures = []
-        if dangling:
-            failures.append(f"正文引用了参考文献表中不存在的编号: {dangling}")
-        if duplicates:
-            failures.append(f"参考文献表存在重复编号: {duplicates}")
-        if missing_seq:
-            failures.append(f"参考文献编号存在跳号: {missing_seq}")
         if unverified_marks:
             failures.append(f"文档仍残留 {len(unverified_marks)} 处 [待核验] 标记")
-
-        warnings = []
-        if uncited:
-            warnings.append(f"参考文献中有 {len(uncited)} 条未在正文显式引用（孤立文献）: {uncited}")
-
         return {
             "file": str(path),
-            "citation_system": citation_system,
-            "passed": len(failures) == 0,
+            "citation_system": "unknown",
+            "passed": False,
             "summary": {
-                "inline_unique_cited": len(cited_set),
-                "inline_total_mentions": sum(body_num_citations.values()),
-                "references_listed": len(ref_numbers),
-                "dangling_citations": dangling,
-                "uncited_references": uncited,
-                "duplicate_ref_numbers": duplicates,
-                "missing_sequence_numbers": missing_seq,
-                "unverified_markers_count": len(unverified_marks),
-            },
-            "failures": failures,
-            "warnings": warnings,
-        }
-
-    # 3) 纯 APA 著者-出版年体制
-    if has_apa:
-        citation_system = "author-year"
-        ref_counter_apa = Counter(ref_apa_keys)
-        ref_set_apa = set(ref_apa_keys)
-        cited_set_apa = set(body_apa_citations.keys())
-
-        dangling_apa = sorted(cited_set_apa - ref_set_apa)
-        uncited_apa = sorted(ref_set_apa - cited_set_apa)
-        dup_apa = sorted(k for k, c in ref_counter_apa.items() if c > 1)
-
-        failures = []
-        if dangling_apa:
-            failures.append(f"正文引用的著者-出版年条目未在参考文献表找到: {dangling_apa}")
-        if dup_apa:
-            failures.append(f"参考文献表存在同著者同年份重复条目（请检查是否缺少 a/b 区分）: {dup_apa}")
-        if unverified_marks:
-            failures.append(f"文档仍残留 {len(unverified_marks)} 处 [待核验] 标记")
-
-        warnings = []
-        if uncited_apa:
-            warnings.append(f"参考文献中有 {len(uncited_apa)} 条未在正文显式引用（孤立文献）: {uncited_apa}")
-        unparsed_cnt = len(ref_raw_lines) - len(ref_apa_keys)
-        if unparsed_cnt > 0:
-            warnings.append(f"参考文献节有 {unparsed_cnt} 行未能按标准 APA 著者-出版年格式解析，请人工复核")
-
-        return {
-            "file": str(path),
-            "citation_system": citation_system,
-            "passed": len(failures) == 0,
-            "summary": {
-                "inline_unique_cited": len(cited_set_apa),
-                "inline_total_mentions": sum(body_apa_citations.values()),
-                "references_listed": len(ref_apa_keys),
-                "dangling_citations": dangling_apa,
-                "uncited_references": uncited_apa,
-                "duplicate_ref_numbers": dup_apa,
+                "inline_unique_cited": 0,
+                "inline_total_mentions": 0,
+                "references_listed": 0,
+                "dangling_citations": [],
+                "uncited_references": [],
+                "duplicate_ref_numbers": [],
                 "missing_sequence_numbers": [],
                 "unverified_markers_count": len(unverified_marks),
             },
             "failures": failures,
-            "warnings": warnings,
+            "warnings": [],
         }
 
-    # 4) 既无顺序编码也无 APA 著者-出版年条目：禁止假 PASS
-    failures = []
-    if has_ref_heading and ref_raw_lines:
-        failures.append(
-            f"检测到参考文献节（{len(ref_raw_lines)} 行），但既不符合顺序编码制 [n] 也不符合 APA 著者-出版年制，未完成有效审计"
-        )
-    else:
-        failures.append("未检测到任何可审计的顺序编码 [n] 或 APA 著者-出版年引用与参考文献条目，禁止空转 PASS")
+    # 统一双轨汇总（消除 mixed / numeric / author-year 三份重复逻辑）
+    citation_system = "mixed" if (has_num and has_apa) else ("numeric" if has_num else "author-year")
+    failures: list[str] = []
+    warnings: list[str] = []
+    dangling_all: list[Any] = []
+    uncited_all: list[Any] = []
+    dup_all: list[Any] = []
+    missing_seq: list[int] = []
+
+    if has_num and has_apa:
+        warnings.append("检测到正文/参考文献混用了顺序编码 [n] 与著者-出版年 (Author, Year) 两种引用体制，请按目标规范统一。")
+
+    if has_num:
+        ref_counter = Counter(ref_numbers)
+        ref_set, cited_set = set(ref_numbers), set(body_num_citations.keys())
+        dangling_num = sorted(cited_set - ref_set)
+        uncited_num = sorted(ref_set - cited_set)
+        dup_num = sorted(n for n, c in ref_counter.items() if c > 1)
+        missing_seq = sorted(set(range(1, max(ref_numbers) + 1)) - ref_set) if ref_numbers else []
+        dangling_all.extend(dangling_num)
+        uncited_all.extend(uncited_num)
+        dup_all.extend(dup_num)
+        if dangling_num:
+            lbl = "正文顺序编码引用了" if citation_system == "mixed" else "正文引用了"
+            failures.append(f"{lbl}参考文献表中不存在的编号: {dangling_num}")
+        if dup_num:
+            failures.append(f"参考文献表存在重复编号: {dup_num}")
+        if missing_seq:
+            failures.append(f"参考文献编号存在跳号: {missing_seq}")
+        if uncited_num:
+            warnings.append(f"顺序编码参考文献中有 {len(uncited_num)} 条未被正文显式引用（孤立文献）: {uncited_num}")
+
+    if has_apa:
+        ref_counter_apa = Counter(ref_apa_keys)
+        ref_set_apa, cited_set_apa = set(ref_apa_keys), set(body_apa_citations.keys())
+        dangling_apa = sorted(cited_set_apa - ref_set_apa)
+        uncited_apa = sorted(ref_set_apa - cited_set_apa)
+        dup_apa = sorted(k for k, c in ref_counter_apa.items() if c > 1)
+        dangling_all.extend(dangling_apa)
+        uncited_all.extend(uncited_apa)
+        dup_all.extend(dup_apa)
+        if dangling_apa:
+            failures.append(f"正文引用的著者-出版年条目未在参考文献表找到: {dangling_apa}")
+        if dup_apa:
+            failures.append(f"参考文献表存在同著者同年份重复条目（请检查是否缺少 a/b 区分）: {dup_apa}")
+        if uncited_apa:
+            warnings.append(f"著者-出版年参考文献中有 {len(uncited_apa)} 条未被正文显式引用（孤立文献）: {uncited_apa}")
+        if citation_system == "author-year":
+            unparsed_cnt = len(ref_raw_lines) - len(ref_apa_keys)
+            if unparsed_cnt > 0:
+                warnings.append(f"参考文献节有 {unparsed_cnt} 行未能按标准 APA 著者-出版年格式解析，请人工复核")
+
     if unverified_marks:
         failures.append(f"文档仍残留 {len(unverified_marks)} 处 [待核验] 标记")
 
     return {
         "file": str(path),
-        "citation_system": "unknown",
-        "passed": False,
+        "citation_system": citation_system,
+        "passed": len(failures) == 0,
         "summary": {
-            "inline_unique_cited": 0,
-            "inline_total_mentions": 0,
-            "references_listed": 0,
-            "dangling_citations": [],
-            "uncited_references": [],
-            "duplicate_ref_numbers": [],
-            "missing_sequence_numbers": [],
+            "inline_unique_cited": len(body_num_citations) + len(body_apa_citations),
+            "inline_total_mentions": sum(body_num_citations.values()) + sum(body_apa_citations.values()),
+            "references_listed": len(ref_numbers) + len(ref_apa_keys),
+            "dangling_citations": dangling_all,
+            "uncited_references": uncited_all,
+            "duplicate_ref_numbers": dup_all,
+            "missing_sequence_numbers": missing_seq,
             "unverified_markers_count": len(unverified_marks),
         },
         "failures": failures,
-        "warnings": [],
+        "warnings": warnings,
     }
 
 
@@ -1789,29 +1750,30 @@ def _write_out_if_requested(
     no_clobber: bool = False,
     warn_overwrite: bool = False,
 ) -> None:
-    if out_path is not None:
-        _assert_safe_output_path(
-            out_path,
-            input_paths or [],
-            no_clobber=no_clobber,
-            warn_overwrite=warn_overwrite,
-        )
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_out(
+        out_path,
+        data,
+        input_paths=input_paths,
+        no_clobber=no_clobber,
+        warn_overwrite=warn_overwrite,
+        quiet=True,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="零依赖论文文献真伪核验、格式化与 .docx 交叉引用审计工具")
     sub = p.add_subparsers(dest="command", required=True)
 
-    p_doi = sub.add_parser("check-doi", help="联网只读核验 DOI 真伪并生成规范参考文献")
+    p_doi = sub.add_parser("check-doi", help="联网只读核验 DOI 真伪并生成规范参考文献（支持并发与本地 TTL 缓存）")
     p_doi.add_argument("dois", nargs="*", help="待核验的一个或多个 DOI")
     p_doi.add_argument("--file", type=Path, default=None, help="每行一个 DOI 的文本文件（自动跳过 # 注释行与重复 DOI）")
-    p_doi.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
+    p_doi.add_argument("--style", choices=list(SUPPORTED_STYLES), default="gbt7714")
     p_doi.add_argument("--api-base", default=DEFAULT_CROSSREF_BASE, help="自定义 Crossref API 基址（用于测试/代理）")
     p_doi.add_argument("--mailto", default=None, help="可选：传入你自己的邮箱以进入 Crossref 礼貌池（默认不发送任何个人邮箱，也可设 PAPER_OS_MAILTO）")
-    p_doi.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
-    p_doi.add_argument("--no-clobber", action="store_true", help="目标 --out 已存在时拒绝覆写")
+    p_doi.add_argument("--workers", type=int, default=DEFAULT_DOI_WORKERS, help=f"并发查询线程数（1..12，默认 {DEFAULT_DOI_WORKERS}）")
+    p_doi.add_argument("--no-cache", action="store_true", help="禁用本地 7 天 DOI 元数据缓存，强制联网核验")
+    p_doi.add_argument("--cache-file", type=Path, default=None, help="可选：自定义本地 DOI 缓存 JSON 文件路径")
+    add_output_args(p_doi)
 
     p_search = sub.add_parser(
         "search-title",
@@ -1820,41 +1782,34 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_search.add_argument("title", help="论文标题关键词")
     p_search.add_argument("--limit", type=int, default=3, help="返回候选上限（1..50，默认 3）")
-    p_search.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
+    p_search.add_argument("--style", choices=list(SUPPORTED_STYLES), default="gbt7714")
     p_search.add_argument("--api-base", default=DEFAULT_OPENALEX_BASE, help="自定义 OpenAlex API 基址")
     p_search.add_argument("--fallback-api-base", default=None, help="自定义降级 Crossref API 基址（测试/代理用）")
     p_search.add_argument("--no-fallback", action="store_true", help="禁用 OpenAlex 429 时的 Crossref 自动降级")
     p_search.add_argument("--mailto", default=None, help="可选：传入你自己的邮箱以进入 OpenAlex / Crossref 礼貌池（默认不发送任何个人邮箱，也可设 PAPER_OS_MAILTO）")
     p_search.add_argument("--api-key", default=None, help="可选 OpenAlex API Key（亦可设环境变量 OPENALEX_API_KEY）")
     p_search.add_argument("--allow-custom-api-key", action="store_true", help="允许向非官方自定义 --api-base 发送 api_key（默认拦截以防泄露）")
-    p_search.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
-    p_search.add_argument("--no-clobber", action="store_true", help="目标 --out 已存在时拒绝覆写")
+    add_output_args(p_search)
 
     p_aud = sub.add_parser("audit-docx", help="纯离线核查 .docx 顺序编码或 APA 著者-出版年引用一致性")
     p_aud.add_argument("file", type=Path, help="目标 .docx 文件")
-    p_aud.add_argument("--out", type=Path, default=None, help="完整结果落盘 JSON 路径")
-    p_aud.add_argument("--no-clobber", action="store_true", help="目标 --out 已存在时拒绝覆写")
+    add_output_args(p_aud)
 
-    p_fmt = sub.add_parser("format", help="离线将 JSON 文献列表格式化为 GB/T 7714 / APA 7 / BibTeX")
+    p_fmt = sub.add_parser("format", help="离线将 JSON 文献列表格式化为 GB/T 7714 / APA 7 / IEEE / BibTeX")
     p_fmt.add_argument("json_file", type=Path, help="包含文献对象数组的 JSON 文件")
-    p_fmt.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
-    p_fmt.add_argument("--out", type=Path, default=None, help="可选：将格式化文本写入文件")
-    p_fmt.add_argument("--no-clobber", action="store_true", help="目标 --out 已存在时拒绝覆写")
+    p_fmt.add_argument("--style", choices=list(SUPPORTED_STYLES), default="gbt7714")
+    add_output_args(p_fmt)
 
     p_imp = sub.add_parser("import-bib", help="离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计字段完整性（不核验文献真伪）")
-    p_imp.add_argument("bib_file", type=Path, help="输入的 .bib 或 .ris 题录文件（支持 UTF-8 / GB18030）")
-    p_imp.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
-    p_imp.add_argument("--out", type=Path, default=None, help="完整结构化题录与审计明细落盘 JSON 路径")
-    p_imp.add_argument("--no-clobber", action="store_true", help="目标 --out 已存在时拒绝覆写")
+    p_imp.add_argument("bib_file", type=Path, help="输入的 .bib 或 .ris 题录文件（支持 UTF-8 / UTF-16 / GB18030）")
+    p_imp.add_argument("--style", choices=list(SUPPORTED_STYLES), default="gbt7714")
+    add_output_args(p_imp)
 
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    configure_stdio()
 
     args = build_parser().parse_args(argv)
     try:
@@ -1866,23 +1821,37 @@ def main(argv: list[str] | None = None) -> int:
                     line = raw_line.strip()
                     if not line or line.startswith("#") or line.startswith("//"):
                         continue
-                    # 剥离行内注释（如 "10.1038/... # Nature"）
                     line = re.sub(r"\s+#.*$", "", line).strip()
                     if line:
                         dois.append(line)
             if not dois:
                 raise ValueError("请提供至少一个有效 DOI 或 --file")
-            res = verify_dois(dois, style=args.style, api_base=args.api_base, mailto=args.mailto)
+            res = verify_dois(
+                dois,
+                style=args.style,
+                api_base=args.api_base,
+                mailto=args.mailto,
+                max_workers=args.workers,
+                use_cache=not args.no_cache,
+                cache_path=args.cache_file,
+            )
             _write_out_if_requested(res, args.out, [args.file], no_clobber=args.no_clobber)
             dedup_note = f"（已去重 {res['deduplicated_skipped']} 条）" if res.get("deduplicated_skipped") else ""
-            print(f"=== DOI 核验摘要 ({res['style']}) | 已核验 {res['verified']}/{res['total']}{dedup_note} ===")
+            cache_note = f" | 缓存命中 {res['cache_hits']}" if res.get("cache_hits") else ""
+            print(f"=== DOI 核验摘要 ({res['style']}) | 已核验 {res['verified']}/{res['total']}{dedup_note}{cache_note} ===")
+            doi_lines: list[str] = []
             for it in res["items"]:
                 if it["status"] == "VERIFIED":
                     miss = it.get("missing_fields") or []
                     miss_note = f" [缺失字段: {', '.join(miss)}]" if miss else ""
-                    print(f"  [OK] {it['formatted']}{miss_note}")
+                    doi_lines.append(f"  [OK] {it['formatted']}{miss_note}")
                 else:
-                    print(f"  [{it['status']}] {it['doi']} -> {it.get('note', '[待核验]')}")
+                    doi_lines.append(f"  [{it['status']}] {it['doi']} -> {it.get('note', '[待核验]')}")
+            if args.style == "bibtex":
+                for ln in doi_lines:
+                    print(ln)
+            else:
+                print_truncated_lines(doi_lines, limit=20, label="核验结果")
             return 0 if res["unverified"] == 0 else 2
 
         if args.command == "search-title":
@@ -1925,10 +1894,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"正文唯一引用: {s['inline_unique_cited']}（总提及 {s['inline_total_mentions']} 次）| "
                 f"文末条目: {s['references_listed']} | 未核验标记: {s['unverified_markers_count']}"
             )
-            for f in res["failures"]:
-                print(f"  [阻断] {f}")
-            for w in res["warnings"]:
-                print(f"  [提醒] {w}")
+            print_truncated_lines([f"  [阻断] {f}" for f in res["failures"]], limit=12, label="阻断项")
+            print_truncated_lines([f"  [提醒] {w}" for w in res["warnings"]], limit=10, label="提醒")
             return 0 if res["passed"] else 2
 
         if args.command == "format":
@@ -1949,20 +1916,24 @@ def main(argv: list[str] | None = None) -> int:
 
             used_bibtex_keys: set[str] = set()
             out_lines: list[str] = []
+            display_lines: list[str] = []
             for idx, rec in enumerate(records, 1):
                 if not isinstance(rec, dict):
                     raise ValueError(f"第 {idx} 条文献记录不是合法 JSON 对象")
                 meta = rec.get("meta", rec)
                 formatted = format_citation(meta, style=args.style, index=idx, used_bibtex_keys=used_bibtex_keys)
                 missing = detect_missing_fields(meta)
-                print(formatted)
                 out_lines.append(formatted)
-                if missing:
-                    msg = f"[缺失字段提醒] 第 {idx} 条缺少: {', '.join(missing)}"
-                    if args.style == "bibtex":
-                        print(msg, file=sys.stderr)
-                    else:
-                        print(f"  {msg}")
+                if args.style == "bibtex":
+                    print(formatted)
+                    if missing:
+                        print(f"[缺失字段提醒] 第 {idx} 条缺少: {', '.join(missing)}", file=sys.stderr)
+                else:
+                    display_lines.append(formatted)
+                    if missing:
+                        display_lines.append(f"  [缺失字段提醒] 第 {idx} 条缺少: {', '.join(missing)}")
+            if args.style != "bibtex":
+                print_truncated_lines(display_lines, limit=30, label="格式化行", hint="使用 --out 导出完整文献表")
             if args.out is not None:
                 args.out.parent.mkdir(parents=True, exist_ok=True)
                 args.out.write_text("\n\n".join(out_lines) + "\n", encoding="utf-8")
@@ -1976,19 +1947,27 @@ def main(argv: list[str] | None = None) -> int:
                 f"=== 离线题录导入与完整性审计 ({res['input_format']} -> {res['style']}) | "
                 f"共 {res['total']} 条（完整 {res['complete_count']} / 缺字段 {res['incomplete_count']} / 重复 {len(res['duplicates'])}）==="
             )
-            for pw in res.get("parse_warnings") or []:
-                print(f"  [解析告警] {pw}")
-            for it in res["items"]:
-                miss = it["missing_fields"]
-                if args.style == "bibtex":
+            print_truncated_lines(
+                [f"  [解析告警] {pw}" for pw in (res.get("parse_warnings") or [])],
+                limit=8,
+                label="解析告警",
+            )
+            if args.style == "bibtex":
+                for it in res["items"]:
                     print(it["formatted"])
-                    if miss:
-                        print(f"[缺失字段提醒] 第 {it['index']} 条缺少: {', '.join(miss)}", file=sys.stderr)
-                else:
-                    miss_tag = f" [缺失字段: {', '.join(miss)}]" if miss else ""
-                    print(f"  {it['formatted']}{miss_tag}")
-            for dup in res["duplicates"]:
-                print(f"  [重复提醒] 第 {dup['index']} 条与第 {dup['duplicate_of']} 条疑似重复: {dup['title'][:50]}")
+                    if it["missing_fields"]:
+                        print(f"[缺失字段提醒] 第 {it['index']} 条缺少: {', '.join(it['missing_fields'])}", file=sys.stderr)
+            else:
+                imp_lines = [
+                    f"  {it['formatted']}" + (f" [缺失字段: {', '.join(it['missing_fields'])}]" if it["missing_fields"] else "")
+                    for it in res["items"]
+                ]
+                print_truncated_lines(imp_lines, limit=20, label="题录条目")
+            print_truncated_lines(
+                [f"  [重复提醒] 第 {dup['index']} 条与第 {dup['duplicate_of']} 条疑似重复: {dup['title'][:50]}" for dup in res["duplicates"]],
+                limit=8,
+                label="重复提醒",
+            )
             print(f"  [注意] {res['audit_scope_notice']}")
             return 0 if (res["incomplete_count"] == 0 and not res["duplicates"]) else 2
 

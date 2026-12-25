@@ -47,6 +47,10 @@ EXPECTED_SCRIPTS = [
     "docx_audit.py",
 ]
 
+SHARED_MODULES = [
+    "_common.py",
+]
+
 EXPECTED_VISUALS = [
     "hero-banner.jpg",
     "workflow-showcase.jpg",
@@ -169,10 +173,11 @@ def check_references_and_budget() -> None:
 
 
 def check_scripts_syntax() -> None:
-    for name in EXPECTED_SCRIPTS:
+    all_py = EXPECTED_SCRIPTS + SHARED_MODULES
+    for name in all_py:
         p = SKILL_DIR / "scripts" / name
         if not p.is_file():
-            fail(f"缺失核心脚本: {p.relative_to(ROOT)}")
+            fail(f"缺失核心脚本/共享模块: {p.relative_to(ROOT)}")
         try:
             py_compile.compile(str(p), doraise=True)
         except py_compile.PyCompileError as exc:
@@ -185,7 +190,56 @@ def check_scripts_syntax() -> None:
     if pc.exists():
         import shutil
         shutil.rmtree(pc, ignore_errors=True)
-    print(f"[OK] {len(EXPECTED_SCRIPTS)} 个零依赖核心脚本语法编译与无默认邮箱检查全部通过 ({', '.join(EXPECTED_SCRIPTS)})")
+    print(f"[OK] {len(EXPECTED_SCRIPTS)} 个零依赖核心脚本 + {len(SHARED_MODULES)} 个共享底座语法编译与无默认邮箱检查全部通过 ({', '.join(all_py)})")
+
+
+def check_docs_code_contract() -> None:
+    """文档-代码契约门禁：自动核验文档宣称的引用格式、子命令、内嵌脚本下沉与双平台安装目标一致。"""
+    scripts_dir = SKILL_DIR / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    import docx_audit  # noqa: E402
+    import render_chart  # noqa: E402
+    import verify_refs  # noqa: E402
+
+    # 1. 文档宣称支持 IEEE，脚本必须真实支持 gbt7714/apa7/ieee/bibtex
+    expected_styles = {"gbt7714", "apa7", "ieee", "bibtex"}
+    actual_styles = set(getattr(verify_refs, "SUPPORTED_STYLES", ()))
+    if not expected_styles.issubset(actual_styles):
+        fail(f"文档-代码契约断裂：verify_refs.SUPPORTED_STYLES={actual_styles} 缺少 {expected_styles - actual_styles}")
+
+    # 2. 06 手册已下沉为 docx_audit.py patch，严禁回退手写无防护内嵌脚本
+    r06 = read_utf8(SKILL_DIR / "references" / "06-docx-and-defense.md")
+    if "patch_docx_paragraphs_stdlib" in r06:
+        fail("06-docx-and-defense.md 仍残留旧版手写无防护 patch_docx_paragraphs_stdlib 源码，请统一使用 docx_audit.py patch")
+    if "docx_audit.py patch" not in r06:
+        fail("06-docx-and-defense.md 缺少 docx_audit.py patch 调用指引")
+
+    # 3. 核心脚本子命令集合校验
+    docx_subs = set(docx_audit.build_parser()._subparsers._group_actions[0].choices.keys())
+    chart_subs = set(render_chart.build_parser()._subparsers._group_actions[0].choices.keys())
+    verify_subs = set(verify_refs.build_parser()._subparsers._group_actions[0].choices.keys())
+    if not {"inspect", "scan", "patch", "verify", "embed-svg", "word-count"}.issubset(docx_subs):
+        fail(f"docx_audit.py 子命令缺失: got={docx_subs}")
+    if not {"bar", "strip", "line", "scatter", "heatmap"}.issubset(chart_subs):
+        fail(f"render_chart.py 子命令缺失: got={chart_subs}")
+    if not {"check-doi", "search-title", "audit-docx", "format", "import-bib"}.issubset(verify_subs):
+        fail(f"verify_refs.py 子命令缺失: got={verify_subs}")
+
+    # 4. install.sh 与 install.ps1 默认目标对齐
+    sh_txt = read_utf8(ROOT / "scripts" / "install.sh")
+    ps_txt = read_utf8(ROOT / "scripts" / "install.ps1")
+    sh_def = re.search(r'TARGET="([a-z0-9_-]+)"', sh_txt)
+    ps_def = re.search(r'\$Target\s*=\s*"([a-z0-9_-]+)"', ps_txt)
+    if not (sh_def and ps_def and sh_def.group(1) == ps_def.group(1)):
+        fail("install.sh 与 install.ps1 默认安装目标不一致")
+
+    # 清理动态导入可能产生的 __pycache__
+    pc = scripts_dir / "__pycache__"
+    if pc.exists():
+        import shutil
+        shutil.rmtree(pc, ignore_errors=True)
+    print("[OK] 文档-代码契约门禁通过（引用格式/子命令/patch下沉/双端安装脚本严格对齐）")
 
 
 def check_plugin_manifests(expected_version: str) -> None:
@@ -410,6 +464,7 @@ def main() -> int:
     check_single_skill_focus()
     check_references_and_budget()
     check_scripts_syntax()
+    check_docs_code_contract()
     check_plugin_manifests(version)
     check_visual_assets()
     check_markdown_links_and_anchors()

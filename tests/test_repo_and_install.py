@@ -152,6 +152,12 @@ class TestRepoAndInstall(unittest.TestCase):
         )
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertIn("BACKUP", second.stdout.upper())
+        # 硬验收：安装产物完整存在（防 PS 5.1 -LiteralPath + -Include 静默清空全部文件）
+        self.assertTrue((installed_dir / "SKILL.md").is_file(), "install.ps1 安装后缺失 SKILL.md")
+        for py_name in ("_common.py", "docx_audit.py", "profile_data.py", "render_chart.py", "verify_refs.py"):
+            self.assertTrue((installed_dir / "scripts" / py_name).is_file(), f"install.ps1 安装后缺失 scripts/{py_name}")
+        self.assertEqual(list(installed_dir.rglob("*.pyc")), [])
+        self.assertEqual(list(installed_dir.rglob("__pycache__")), [])
         backup_root = self.tmp_home / ".paper-os-backups"
         found_markers = list(backup_root.rglob("USER_CUSTOM_NOTE.txt")) if backup_root.exists() else []
         self.assertTrue(len(found_markers) >= 1, "PowerShell 二次覆盖安装未在备份目录保留旧文件")
@@ -206,6 +212,7 @@ class TestRepoAndInstall(unittest.TestCase):
             ("docx_audit.py", []),
             ("docx_audit.py", ["inspect"]),
             ("docx_audit.py", ["scan"]),
+            ("docx_audit.py", ["patch"]),
             ("docx_audit.py", ["verify"]),
             ("docx_audit.py", ["embed-svg"]),
             ("docx_audit.py", ["word-count"]),

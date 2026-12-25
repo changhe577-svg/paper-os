@@ -10,7 +10,8 @@
 2. **结构体检与改前存档**：
    ```bash
    python scripts/docx_audit.py inspect "<原稿.docx>"
-   python scripts/docx_audit.py scan "<原稿.docx>" --out paper_workspace/before_audit.json
+   python scripts/docx_audit.py scan "<原稿.docx>" --out paper_workspace/before_audit.json --no-clobber
+   # 需要命中硬红线即非零退出时可加 --strict；跳过表格扫描可加 --no-tables
    ```
 3. **查重 / AIGC 报告精确锁段**：若用户提供 PaperPass / 知网 / 维普标红报告，提取命中句与 `P<index>` 建立映射白名单，**非命中段落、封面、目录、致谢与参考文献严禁触碰**。
 
@@ -35,71 +36,20 @@
 
 ---
 
-## 三、OOXML Run 级原地精修双路径
+## 三、OOXML Run 级原地精修（统一走内置安全子命令）
 
-### 路径 A：已安装 `python-docx` 时（首选）
-严禁直接 `p.text = "..."`（会破坏局部字体、图片、公式、域代码与脚注引用）。必须先跳过含受保护节点（`drawing`/`pict`/`oMath`/`oMathPara`/`fldChar`/`instrText`/`footnoteReference`/`endnoteReference`）的段落，仅在纯文本段落首个有效 `run` 上原地写入：
+严禁在 Word 中整段覆写 `p.text = "..."`（会破坏局部字体、图片、公式、域代码与脚注引用），也无需手写临时 XML 脚本。直接将待修改段落或表格单元格写成 JSON 补丁清单（如 `{"3": "精修后文本", "T0R1C0P0": "修正表值"}`），调用内置 `patch` 子命令执行 Run 级原地精修：
 
-```python
-PROTECTED_TAGS = ("drawing", "pict", "oMath", "oMathPara", "fldChar", "instrText", "footnoteReference", "endnoteReference")
-
-def update_plain_paragraph_in_place(paragraph, new_text: str) -> None:
-    if any(f":{tag}" in paragraph._p.xml for tag in PROTECTED_TAGS):
-        raise ValueError("段落含受保护节点（图片/公式/域代码/脚注），须分 Run 精准替换")
-    if not paragraph.runs:
-        paragraph.add_run(new_text)
-        return
-    idx = next((i for i, r in enumerate(paragraph.runs) if r.text.strip()), 0)
-    for i, run in enumerate(paragraph.runs):
-        run.text = new_text if i == idx else ""
+```bash
+python scripts/docx_audit.py patch "<原稿.docx>" \
+  --patches paper_workspace/patches.json --out "<终稿.docx>" --no-clobber
 ```
 
-### 路径 B：未安装 `python-docx` 时的纯标准库兜底方案
-仅用 Python 标准库 `zipfile` + `xml.etree.ElementTree` 原地更新 `word/document.xml`，压缩包内 `styles.xml`、`header*.xml`、`footer*.xml`、`media/*` 逐字节原样打包保留：
-
-```python
-import re, zipfile, xml.etree.ElementTree as ET
-
-W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-XML_NS = "http://www.w3.org/XML/1998/namespace"
-W = f"{{{W_NS}}}"
-PROTECTED_LOCAL = {"drawing", "pict", "oMath", "oMathPara", "fldChar", "instrText", "footnoteReference", "endnoteReference"}
-
-def _register_namespaces(xml_bytes: bytes) -> None:
-    head = xml_bytes[:4096].decode("utf-8", errors="ignore")
-    for prefix, uri in re.findall(r'xmlns:([A-Za-z0-9_.-]+)="([^"]+)"', head):
-        ET.register_namespace(prefix, uri)
-
-def patch_docx_paragraphs_stdlib(src_docx: str, dst_docx: str, replacements: dict[int, str]) -> None:
-    with zipfile.ZipFile(src_docx, "r") as zin:
-        doc_xml = zin.read("word/document.xml")
-        _register_namespaces(doc_xml)
-        root = ET.fromstring(doc_xml)
-        body = root.find(f"{W}body")
-        top_ps = [el for el in list(body) if el.tag == f"{W}p"]
-        for idx, new_text in replacements.items():
-            p = top_ps[idx]
-            if any((el.tag.rsplit("}", 1)[-1]) in PROTECTED_LOCAL for el in p.iter()):
-                raise ValueError(f"P{idx} 含受保护节点（图片/公式/域代码/脚注），禁止整段覆盖")
-            t_nodes = list(p.findall(f".//{W}r/{W}t"))
-            if not t_nodes:
-                t = ET.SubElement(ET.SubElement(p, f"{W}r"), f"{W}t")
-                t.text = new_text
-                t.set(f"{{{XML_NS}}}space", "preserve")
-            else:
-                target = next((t for t in t_nodes if (t.text or "").strip()), t_nodes[0])
-                for t in t_nodes:
-                    t.text = new_text if t is target else ""
-                    if t is target:
-                        t.set(f"{{{XML_NS}}}space", "preserve")
-        new_doc_xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-        with zipfile.ZipFile(dst_docx, "w", compression=zipfile.ZIP_DEFLATED) as zout:
-            for item in zin.infolist():
-                zout.writestr(item, new_doc_xml if item.filename == "word/document.xml" else zin.read(item.filename))
-```
+- **内置硬护栏**：自动校验 Zip 安全与禁止覆写原稿、拦截默认锁定区（封面/目录控件/标题/参考文献/致谢，确需修改才显式加 `--allow-locked`）、拦截受保护节点（图片/公式/域代码/脚注），完整穿透 `<w:sdt>` 内容控件与嵌套表格，逐字节保留原页眉/页脚/样式/媒体。
+- **进阶局部 Run 精修**：若本机已装 `python-docx` 且需对同一段落内局部词句精细改写，仍须先校验段落不含受保护节点（`drawing`/`pict`/`oMath`/`fldChar`/`footnoteReference`），仅修改目标 `run.text`。
 
 ### 从零新建 `.docx`（无现成模板时）
-参照第二节标题/三线表/图题规范排版，并运行 `docx_audit.py word-count "<终稿.docx>" --target-words <目标字数>` 核查正文有效汉字数；如宿主已装 `docx` 技能可联动生成。
+参照第二节标题/三线表/图题规范排版，并运行 `docx_audit.py word-count "<终稿.docx>" --target-words <目标字数> --tolerance 0.20` 核查正文有效汉字数（对 `state.json` 可加 `--sync-state` 回写实测字数）；如宿主已装 `docx` 技能可联动生成。
 
 ---
 

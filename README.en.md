@@ -198,7 +198,7 @@ Every major improvement was stress-tested, reproduced with TDD tests, and docume
 - **[Issue #4](https://github.com/changhe577-svg/paper-os/issues/4)**: 4 end-to-end stage handoff gaps (`embed-svg`, `--export-dims`, Markdown→template assembly rules, `word-count` quota gate) + 4 scope & consistency refinements.
 - **[Issue #7](https://github.com/changhe577-svg/paper-os/issues/7)**: Comprehensive deep audit (**7 P0 + 30 P1 + P2 hardening**) — universal `--out` input-overwrite protection, Zip Bomb limits, SVG script/external-image sanitization, `.xlsx` 1904/`t="n"` dates, missing-sheet/hidden-sheet/merged-cell/formula handling, scale duplicate/out-of-range blocking, SPSS unbiased skewness, zero-leak PII isolation, `scatter`/`line` `clipPath` & gap breaks, expanded repo validator & SHA-pinned 6-node CI (incl. Python 3.13).
 
-Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **65 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase regeneration (`scripts/generate_showcase.py`).
+Backed by **4 stdlib-only Python (≥ 3.10) scripts**, **71 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase regeneration (`scripts/generate_showcase.py`).
 
 ---
 
@@ -337,7 +337,7 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 │   ├── install.ps1 | install.sh                     # Cross-platform safe installers (aligned defaults & pruning)
 │   ├── generate_showcase.py                         # One-command generator for all 5 charts & 4 terminal cards
 │   └── validate_repo.py                             # Full repo gate (budget, anchors, manifests, tests, PII)
-├── tests/                                           # 65 stdlib-only regression tests across 5 suites
+├── tests/                                           # 71 stdlib-only regression & invariant tests across 6 suites
 └── skills/paper-os/
     ├── SKILL.md                                     # Minimal router protocol (≤ 120 lines)
     ├── references/01..06-*.md                       # 6 mutually exclusive stage guides (each ≤ 160 lines)
