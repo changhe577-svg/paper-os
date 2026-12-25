@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="320" viewBox="0 0 860 320">
+  <title>Paper OS 学术去 AI 味前后对比可视化</title>
+  <rect x="0" y="0" width="860" height="320" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="28" y="34" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="700" fill="#0F172A">Stage 5 · 18 类分层学术去 AI 味前后对比（零造假 + 防过改示范）</text>
+  <rect x="652" y="16" width="180" height="24" rx="12" fill="#DCFCE7"/>
+  <text x="742" y="32" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#166534">风险分 24.5 → 0.0 · 数值守恒</text>
+
+  <!-- 左栏：原稿 -->
+  <rect x="24" y="54" width="394" height="196" rx="8" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.2"/>
+  <text x="40" y="80" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#9F1239">改写前（AI 模板腔 · 风险分 24.5）</text>
+  <text x="40" y="108" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">「依据消费者感知价值理论」，2025 年该品类退货率</text>
+  <text x="40" y="130" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">「并非源于商品质量，而是」冷链物流「作为生鲜履约</text>
+  <text x="40" y="152" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">的重要载体扮演着不可或缺的桥梁角色」。2025 年退</text>
+  <text x="40" y="174" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">货率从 8.4% 降至 5.1%，「此案例充分印证了数字化</text>
+  <text x="40" y="196" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">赋能的至关重要性，具有重要的现实意义」。</text>
+  <text x="40" y="230" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" fill="#BE123C">命中：A1 理论起笔 · B1 翻案腔 · D1 系动词回避 · D3 虚词 · A2 拔高</text>
+
+  <!-- 中间箭头 -->
+  <text x="430" y="158" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="22" font-weight="700" fill="#0EA5E9">→</text>
+
+  <!-- 右栏：精修稿 -->
+  <rect x="442" y="54" width="394" height="196" rx="8" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1.2"/>
+  <text x="458" y="80" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#166534">精修后（学术 A 档人声 · 风险分 0.0）</text>
+  <text x="458" y="114" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">2025 年该品类退货率由 8.4% 降至 5.1%，主要得益</text>
+  <text x="458" y="138" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">于冷链履约环节的响应提速；消费者在 2025 年的</text>
+  <text x="458" y="162" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12.5" fill="#1F2937">售后反馈也与消费者感知价值理论的判断吻合。</text>
+  <text x="458" y="202" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#15803D">✓ 数值 100% 守恒（2025 / 8.4% / 5.1% 零增删）</text>
+  <text x="458" y="226" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#15803D">✓ OOXML 原地改写，封面/页眉/页码/公式零破坏</text>
+
+  <!-- 底部防过改保护条 -->
+  <rect x="24" y="264" width="812" height="40" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+  <text x="40" y="289" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#1E40AF">防过改红线示例：受访主管表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。” → 直接引语原样保留，扫描器自动跳过不误伤。</text>
+</svg>

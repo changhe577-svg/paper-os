@@ -893,7 +893,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_line.add_argument("--hue", default=None, help="可选：多系列分组列名")
     p_line.add_argument("--error", choices=["sd", "se", "ci95", "none"], default="ci95", help="误差带/棒口径（默认 ci95）")
 
-    p_scat = sub.add_parser("scatter", help="散点图 + OLS 线性回归拟合线 + 95% CI + 实算 r/p 标注")
+    p_scat = sub.add_parser("scatter", help="散点图 + OLS 线性回归拟合线 + 95%% CI + 实算 r/p 标注")
     _add_common_args(p_scat)
     p_scat.add_argument("--x", required=True, help="数值横轴列名")
     p_scat.add_argument("--y", required=True, help="数值纵轴列名")

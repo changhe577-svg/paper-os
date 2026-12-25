@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="318" viewBox="0 0 960 318">
+  <title>Paper OS · docx_audit.py verify（页脚/数值/占位符硬阻断 + 匿名化 XXX 温和提醒）</title>
+  <rect x="0" y="0" width="960" height="318" rx="10" fill="#0F172A"/>
+  <rect x="0" y="0" width="960" height="36" rx="10" fill="#1E293B"/>
+  <rect x="0" y="24" width="960" height="12" fill="#1E293B"/>
+  <circle cx="20" cy="18" r="5.5" fill="#EF4444"/>
+  <circle cx="38" cy="18" r="5.5" fill="#F59E0B"/>
+  <circle cx="56" cy="18" r="5.5" fill="#10B981"/>
+  <text x="480.0" y="22" text-anchor="middle" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#94A3B8">Paper OS · docx_audit.py verify（页脚/数值/占位符硬阻断 + 匿名化 XXX 温和提醒）</text>
+  <rect x="882" y="8" width="64" height="20" rx="4" fill="#7F1D1D"/>
+  <text x="914" y="22" text-anchor="middle" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#FCA5A5">exit 2</text>
+  <text x="20" y="56" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" font-weight="600" fill="#38BDF8" xml:space="preserve">$ python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx</text>
+  <text x="20" y="76" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" font-weight="600" fill="#F8FAFC" xml:space="preserve">=== DOCX 改后双验收报告: FAIL（存在阻断项） ===</text>
+  <text x="20" y="96" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">实际变动段落: 1 段 ['P2']</text>
+  <text x="20" y="116" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">核验项 -&gt; 结构零破坏: FAIL | 终稿洁净: FAIL | 数字守恒: FAIL | 图表引用: OK</text>
+  <text x="20" y="136" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">  [阻断] 页脚文件集合变化: 原稿 ['word/footer1.xml'] -&gt; 终稿 []</text>
+  <text x="20" y="156" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">  [阻断] 页码域数量变化: 原稿 1 -&gt; 终稿 0</text>
+  <text x="20" y="176" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">  [阻断] 终稿残留未完成占位符/待核验标记于 P2: 【待填：有效问卷份数】</text>
+  <text x="20" y="196" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">  [阻断] 原稿数值减少/丢失: {'5.1%': 1}</text>
+  <text x="20" y="216" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#F87171" xml:space="preserve">  [阻断] 终稿出现原稿不存在的新增数值（严防编造数据）: {'1.2%': 1}</text>
+  <text x="20" y="236" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">  [提醒] 检测到匿名化或占位缩写 XXX 于 P2（若为企业/机构匿名化写法可忽略，或传 --allow-placeholder XXX 静默；</text>
+  <text x="20" y="256" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">    若为未填项请替换）</text>
+  <text x="20" y="276" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">AI 痕迹变化 -&gt; 总命中 1 -&gt; 2 | 风险分 1.0 -&gt; 6.0</text>
+</svg>

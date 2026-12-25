@@ -25,8 +25,12 @@
 - **`profile_data.py --scale` 支持反向计分自动反转（#6）**：支持 `--scale "满意度=Q1,Q2,-Q3"` 与 `Q3(R)` / `Q3（R）` 两种反向标记（精确表头优先防误伤），支持自动推断 5 点 / 7 点 / 0–4 点量表上下限或通过 `--scale-range MIN-MAX` 显式指定，JSON 与终端摘要清晰记录被反转题项与所用量表范围。
 - **修正「全程只读」过头口径（#7）**：全仓统一改为准确表述——「绝不修改任何输入文件（仅在显式指定 `--out` 时写出 JSON/SVG 产物；联网仅限 `verify_refs.py` 对 Crossref / OpenAlex 公开学术 API 做只读查询）」。
 
-#### 功能缺口补齐
-- **新增第四个零依赖脚本 `skills/paper-os/scripts/render_chart.py`（#8）**：纯 Python ≥ 3.10 标准库生成出版级矢量科研图（SVG），支持 `bar`（分组柱状图+误差棒，小样本 `n < 10` 自动叠加原始散点）、`strip`（小样本抖动图+中位数线+IQR 须线）、`line`（多系列颜色/线型/点形冗余编码+误差带）、`scatter`（OLS 回归拟合+95% CI+实算 `n/r/R²/p` 标注）与 `heatmap`（下三角 `RdBu_r` 发散相关矩阵+显著性星号+色条），配套新增 `tests/test_render_chart.py` 回归测试并同步 4 份插件清单与阶段手册。
+#### 功能缺口补齐与仓库展示增强（Issue #2 #8 + Issue #3）
+- **新增第四个零依赖脚本 `skills/paper-os/scripts/render_chart.py`（Issue #2 #8，修复 `--help` `%` 转义）**：纯 Python ≥ 3.10 标准库生成出版级矢量科研图（SVG），支持 `bar`（分组柱状图+误差棒，小样本 `n < 10` 自动叠加原始散点）、`strip`（小样本抖动图+中位数线+IQR 须线）、`line`（多系列颜色/线型/点形冗余编码+误差带）、`scatter`（OLS 回归拟合+95% CI+实算 `n/r/R²/p` 标注）与 `heatmap`（下三角 `RdBu_r` 发散相关矩阵+显著性星号+色条，自动排除序号与问卷星元数据列），配套新增 `tests/test_render_chart.py` 与全 4 脚本及全部子命令 `--help` 退出码 0 回归测试。
+- **可复现模拟示例数据集与双语 Showcase 展示画廊（Issue #3）**：
+  - 新增 `examples/data/` 模拟演示数据（`survey_demo.csv` / `.xlsx`、`experiment_small_n.csv`、`trend_demo.csv`、`demo_orig.docx` / `demo_tampered.docx` 及明确标注「模拟数据演示」的 `examples/data/README.md`）；
+  - 新增 `examples/figures/` 全套真实脚本产出物：5 张科研矢量图（`bar` / `strip` / `line` / `scatter` / `heatmap`）、3 张真实终端产出 SVG 卡片（`profile_data.py` / `verify_refs.py` / `docx_audit.py`）与 1 张去 AI 味前后对比可视化图；
+  - `README.md` 与 `README.en.md` 双语同步上线「产出示例 / Showcase」画廊（每张图附可复制复现命令）及首屏「3 分钟跑通演示」。
 
 ## [3.1.0] - 2026-12-25
 

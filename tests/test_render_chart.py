@@ -165,6 +165,47 @@ class TestRenderChart(unittest.TestCase):
         self.assertIn("NO_COL", bad.stderr)
         self.assertIn("Q1", bad.stderr)
 
+    # --- Issue #3: 验证仓库内置模拟数据集与 README Showcase 全部 5 图可复现且静态 SVG 良构 ---
+    def test_readme_showcase_commands_reproducible_and_svgs_valid(self) -> None:
+        data_dir = ROOT / "examples" / "data"
+        fig_dir = ROOT / "examples" / "figures"
+        expected_svgs = [
+            "fig1_bar_ci95.svg",
+            "fig2_strip_small_n.svg",
+            "fig3_line_trend.svg",
+            "fig4_scatter_ols.svg",
+            "fig5_heatmap_corr.svg",
+            "term_profile_data.svg",
+            "term_verify_refs.svg",
+            "term_docx_audit.svg",
+            "deai_before_after.svg",
+        ]
+        for name in expected_svgs:
+            assert_valid_svg(self, fig_dir / name)
+
+        # 验证中英 README 均嵌入同一套 Showcase 图并明确标注模拟数据
+        readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
+        for name in expected_svgs:
+            self.assertIn(f"./examples/figures/{name}", readme_zh, f"README.md 缺少展示图 {name}")
+            self.assertIn(f"./examples/figures/{name}", readme_en, f"README.en.md 缺少展示图 {name}")
+        self.assertIn("模拟数据演示", readme_zh)
+        self.assertIn("synthetic demo", readme_en.lower())
+
+        # 在临时输出路径真实复现全部 5 条图表命令
+        repro_cases = [
+            ("bar", str(data_dir / "survey_demo.csv"), ["--x", "购买渠道", "--y", "复购意愿", "--error", "ci95"]),
+            ("strip", str(data_dir / "experiment_small_n.csv"), ["--x", "分组", "--y", "配送耗时"]),
+            ("line", str(data_dir / "trend_demo.csv"), ["--x", "月份", "--y", "准时履约率", "--hue", "策略", "--error", "ci95"]),
+            ("scatter", str(data_dir / "survey_demo.csv"), ["--x", "页面清晰度", "--y", "复购意愿", "--hue", "购买渠道"]),
+            ("heatmap", str(data_dir / "survey_demo.xlsx"), ["--cols", "界面美观,导航清晰,操作繁琐,履约时效,复购意愿"]),
+        ]
+        for idx, (cmd, src, extra) in enumerate(repro_cases, 1):
+            out_svg = self.tmp_dir / f"repro_{idx}.svg"
+            r = run_cli(cmd, src, *extra, "--out", str(out_svg))
+            self.assertEqual(r.returncode, 0, f"复现 {cmd} 失败: {r.stdout}\n{r.stderr}")
+            assert_valid_svg(self, out_svg)
+
 
 if __name__ == "__main__":
     unittest.main()

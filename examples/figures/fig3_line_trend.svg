@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="460" viewBox="0 0 720 460">
+  <title>两类调度策略月度准时履约率趋势（95% CI · 模拟数据演示）</title>
+  <defs>
+    <style>text { font-family: 'Microsoft YaHei', 'SimSun', 'PingFang SC', 'Noto Sans CJK SC', 'Times New Roman', sans-serif; fill: #1F2937; }</style>
+  </defs>
+  <rect x="0" y="0" width="720" height="460" fill="#FFFFFF"/>
+  <text x="360.0" y="28" text-anchor="middle" font-size="15" font-weight="600">两类调度策略月度准时履约率趋势（95% CI · 模拟数据演示）</text>
+  <line x1="74.0" y1="394.00" x2="692.0" y2="394.00" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="394.00" x2="74.0" y2="394.00" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="398.00" text-anchor="end" font-size="11">80</text>
+  <line x1="74.0" y1="312.50" x2="692.0" y2="312.50" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="312.50" x2="74.0" y2="312.50" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="316.50" text-anchor="end" font-size="11">85</text>
+  <line x1="74.0" y1="231.00" x2="692.0" y2="231.00" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="231.00" x2="74.0" y2="231.00" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="235.00" text-anchor="end" font-size="11">90</text>
+  <line x1="74.0" y1="149.50" x2="692.0" y2="149.50" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="149.50" x2="74.0" y2="149.50" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="153.50" text-anchor="end" font-size="11">95</text>
+  <line x1="74.0" y1="68.00" x2="692.0" y2="68.00" stroke="#E5E7EB" stroke-width="0.9"/>
+  <line x1="69.0" y1="68.00" x2="74.0" y2="68.00" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="65.0" y="72.00" text-anchor="end" font-size="11">100</text>
+  <line x1="74.0" y1="68.0" x2="74.0" y2="394.0" stroke="#1F2937" stroke-width="1.3"/>
+  <line x1="74.0" y1="394.0" x2="692.0" y2="394.0" stroke="#1F2937" stroke-width="1.3"/>
+  <text x="383.0" y="446" text-anchor="middle" font-size="12.5" font-weight="500">月份</text>
+  <text x="20" y="231.0" text-anchor="middle" font-size="12.5" font-weight="500" transform="rotate(-90 20 231.0)">准时履约率（%）</text>
+  <line x1="528.0" y1="48.0" x2="546.0" y2="48.0" stroke="#0072B2" stroke-width="2.2"/>
+  <circle cx="537.00" cy="48.00" r="3.60" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <text x="552.0" y="52.0" font-size="11.5">传统调度</text>
+  <line x1="616.0" y1="48.0" x2="634.0" y2="48.0" stroke="#E69F00" stroke-width="2.2" stroke-dasharray="6,3"/>
+  <rect x="621.85" y="44.85" width="6.30" height="6.30" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <text x="640.0" y="52.0" font-size="11.5">协同优化</text>
+  <line x1="90.00" y1="394.0" x2="90.00" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="90.00" y="414.0" text-anchor="middle" font-size="11">1月</text>
+  <line x1="207.20" y1="394.0" x2="207.20" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="207.20" y="414.0" text-anchor="middle" font-size="11">2月</text>
+  <line x1="324.40" y1="394.0" x2="324.40" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="324.40" y="414.0" text-anchor="middle" font-size="11">3月</text>
+  <line x1="441.60" y1="394.0" x2="441.60" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="441.60" y="414.0" text-anchor="middle" font-size="11">4月</text>
+  <line x1="558.80" y1="394.0" x2="558.80" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="558.80" y="414.0" text-anchor="middle" font-size="11">5月</text>
+  <line x1="676.00" y1="394.0" x2="676.00" y2="399.0" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="676.00" y="414.0" text-anchor="middle" font-size="11">6月</text>
+  <polygon points="90.00,360.97 207.20,350.43 324.40,334.55 441.60,331.28 558.80,320.52 676.00,309.94 676.00,338.57 558.80,368.22 441.60,364.75 324.40,368.37 207.20,382.35 90.00,393.70" fill="#0072B2" fill-opacity="0.14" stroke="none"/>
+  <polyline points="90.00,377.33 207.20,366.39 324.40,351.46 441.60,348.01 558.80,344.37 676.00,324.26" fill="none" stroke="#0072B2" stroke-width="2.2"/>
+  <line x1="90.00" y1="360.97" x2="90.00" y2="393.70" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="90.00" cy="377.33" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="207.20" y1="350.43" x2="207.20" y2="382.35" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="207.20" cy="366.39" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="324.40" y1="334.55" x2="324.40" y2="368.37" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="324.40" cy="351.46" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="441.60" y1="331.28" x2="441.60" y2="364.75" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="441.60" cy="348.01" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="558.80" y1="320.52" x2="558.80" y2="368.22" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="558.80" cy="344.37" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="676.00" y1="309.94" x2="676.00" y2="338.57" stroke="#0072B2" stroke-width="1.1" stroke-opacity="0.75"/>
+  <circle cx="676.00" cy="324.26" r="4.20" fill="#0072B2" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <polygon points="90.00,352.54 207.20,299.49 324.40,230.35 441.60,175.27 558.80,146.80 676.00,135.38 676.00,169.98 558.80,195.48 441.60,217.45 324.40,273.14 207.20,325.51 90.00,385.99" fill="#E69F00" fill-opacity="0.14" stroke="none"/>
+  <polyline points="90.00,369.26 207.20,312.50 324.40,251.74 441.60,196.36 558.80,171.14 676.00,152.68" fill="none" stroke="#E69F00" stroke-width="2.2" stroke-dasharray="6,3"/>
+  <line x1="90.00" y1="352.54" x2="90.00" y2="385.99" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="86.33" y="365.59" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="207.20" y1="299.49" x2="207.20" y2="325.51" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="203.52" y="308.82" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="324.40" y1="230.35" x2="324.40" y2="273.14" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="320.72" y="248.07" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="441.60" y1="175.27" x2="441.60" y2="217.45" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="437.92" y="192.69" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="558.80" y1="146.80" x2="558.80" y2="195.48" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="555.12" y="167.46" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+  <line x1="676.00" y1="135.38" x2="676.00" y2="169.98" stroke="#E69F00" stroke-width="1.1" stroke-opacity="0.75"/>
+  <rect x="672.33" y="149.00" width="7.35" height="7.35" fill="#E69F00" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.0"/>
+</svg>

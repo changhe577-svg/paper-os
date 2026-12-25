@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -184,6 +185,43 @@ class TestRepoAndInstall(unittest.TestCase):
         wf = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
         for token in ("3.10", "3.11", "3.12", "ubuntu-latest", "windows-latest", "macos-latest"):
             self.assertIn(token, wf, f"validate.yml 缺少矩阵项: {token}")
+
+    # --- Issue #2 复测回归: 全部 4 个核心脚本及其子命令 --help 均须退出码 0 ---
+    def test_all_scripts_and_subcommands_help_exit_zero(self) -> None:
+        scripts_dir = ROOT / "skills" / "paper-os" / "scripts"
+        cases = [
+            ("verify_refs.py", []),
+            ("verify_refs.py", ["check-doi"]),
+            ("verify_refs.py", ["search-title"]),
+            ("verify_refs.py", ["import-bib"]),
+            ("verify_refs.py", ["audit-docx"]),
+            ("verify_refs.py", ["format"]),
+            ("profile_data.py", []),
+            ("render_chart.py", []),
+            ("render_chart.py", ["bar"]),
+            ("render_chart.py", ["strip"]),
+            ("render_chart.py", ["line"]),
+            ("render_chart.py", ["scatter"]),
+            ("render_chart.py", ["heatmap"]),
+            ("docx_audit.py", []),
+            ("docx_audit.py", ["inspect"]),
+            ("docx_audit.py", ["scan"]),
+            ("docx_audit.py", ["verify"]),
+        ]
+        for script_name, subcmd in cases:
+            proc = subprocess.run(
+                [sys.executable, "-B", str(scripts_dir / script_name), *subcmd, "--help"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"{script_name} {' '.join(subcmd)} --help 失败: {proc.stderr}",
+            )
+            self.assertIn("usage:", proc.stdout.lower())
 
 
 if __name__ == "__main__":

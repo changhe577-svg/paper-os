@@ -218,7 +218,7 @@ def check_privacy_and_hygiene() -> None:
             continue
         if p.name == "validate_repo.py":
             continue
-        if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".pyc"}:
+        if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".pyc", ".xlsx", ".docx"}:
             continue
         txt = p.read_text(encoding="utf-8", errors="ignore")
         for label, rx in forbidden:

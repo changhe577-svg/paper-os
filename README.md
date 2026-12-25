@@ -12,11 +12,12 @@
 
 <p>
   <strong>简体中文</strong> · <a href="./README.en.md">English</a> &nbsp;|&nbsp;
+  <a href="#产出示例">产出示例</a> ·
   <a href="#快速安装">快速安装</a> ·
+  <a href="#3-分钟跑通演示">3 分钟演示</a> ·
   <a href="#六阶段全流程">六阶段全流程</a> ·
   <a href="#四层防上下文膨胀设计">低上下文设计</a> ·
   <a href="#四个零依赖脚本">零依赖脚本</a> ·
-  <a href="./examples/end-to-end-walkthrough.md">端到端样例</a> ·
   <a href="#交流与反馈">交流与反馈</a>
 </p>
 
@@ -58,6 +59,97 @@
 | **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
 
 > 完整 0→1 实跑样例（含核心脚本真实终端输出与改前/改后对比）见 [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md)。
+
+---
+
+## 产出示例
+
+> 以下全部图表与终端输出均由本仓库 [examples/data/](./examples/data/README.md) 提供的**模拟演示数据（Synthetic Demo Data）**运行零依赖脚本真实生成，**绝非真实论文数据**；任一命令均可在克隆仓库后直接复制 100% 复现。
+
+### 1. 零依赖出版级科研图表画廊（`render_chart.py`，纯标准库 SVG）
+
+无需安装 `matplotlib`，直接输出白底无顶/右边框、色盲友好 Okabe-Ito / `RdBu_r` 配色、中文无乱码矢量 SVG（可直接插入 Word / WPS / PPT / LaTeX）：
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig1_bar_ci95.svg" alt="分组柱状图 95% CI（模拟数据演示）" width="100%">
+      <p align="center"><strong>① 分组柱状图 + 95% CI 误差棒</strong>（模拟数据演示）</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig2_strip_small_n.svg" alt="小样本散点抖动图（模拟数据演示）" width="100%">
+      <p align="center"><strong>② 小样本散点抖动图 + 中位数/IQR</strong>（n=6/组 · 模拟数据演示）</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig3_line_trend.svg" alt="多系列折线图与95%置信带（模拟数据演示）" width="100%">
+      <p align="center"><strong>③ 多系列折线图 + 95% 置信带 + 冗余编码</strong>（模拟数据演示）</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig4_scatter_ols.svg" alt="散点图与OLS回归线（模拟数据演示）" width="100%">
+      <p align="center"><strong>④ 散点图 + OLS 拟合线 + 95% CI + r/R²/p</strong>（模拟数据演示）</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="./examples/figures/fig5_heatmap_corr.svg" alt="下三角相关系数热力图（模拟数据演示）" width="76%"><br>
+  <strong>⑤ 下三角 Pearson 相关矩阵热力图（RdBu_r 发散色阶 + 显著性星号 · 直接读取 <code>.xlsx</code> 模拟数据生成）</strong>
+</p>
+
+<details>
+<summary><strong>展开复制上述 5 张图表的确切复现命令（零依赖开箱运行）</strong></summary>
+
+```bash
+# ① 分组柱状图 + 95% CI 误差棒
+python skills/paper-os/scripts/render_chart.py bar examples/data/survey_demo.csv --x 购买渠道 --y 复购意愿 --error ci95 --title "不同购买渠道复购意愿对比（95% CI · 模拟数据演示）" --out examples/figures/fig1_bar_ci95.svg
+
+# ② 小样本散点抖动图 + 中位数粗横线 + IQR 须线（对应 n < 10 主动拦截建议）
+python skills/paper-os/scripts/render_chart.py strip examples/data/experiment_small_n.csv --x 分组 --y 配送耗时 --ylabel "配送耗时（分钟）" --title "小样本分组配送耗时分布（n=6/组 · 模拟数据演示）" --out examples/figures/fig2_strip_small_n.svg
+
+# ③ 多系列折线图 + 95% 置信带 + 颜色/线型/点形三重冗余编码
+python skills/paper-os/scripts/render_chart.py line examples/data/trend_demo.csv --x 月份 --y 准时履约率 --hue 策略 --error ci95 --ylabel "准时履约率（%）" --title "两类调度策略月度准时履约率趋势（95% CI · 模拟数据演示）" --out examples/figures/fig3_line_trend.svg
+
+# ④ 散点图 + OLS 线性回归拟合线 + 95% CI + 实算 n/r/R²/p 标注
+python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --title "页面清晰度与复购意愿线性关系（OLS + 95% CI · 模拟数据演示）" --out examples/figures/fig4_scatter_ols.svg
+
+# ⑤ 下三角 Pearson 相关矩阵热力图（直接解析 .xlsx 工作簿，无需 pandas/openpyxl）
+python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo.xlsx --cols 界面美观,导航清晰,操作繁琐,履约时效,复购意愿 --title "量表题项与复购意愿相关矩阵（模拟数据演示）" --out examples/figures/fig5_heatmap_corr.svg
+```
+
+</details>
+
+### 2. 核心脚本真实终端产出演示
+
+- **问卷剖析 + 反向题自动反转 Cronbach's α + 质量拦截**（`profile_data.py`）：
+  ```bash
+  python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+  ```
+  <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py 真实终端输出（模拟数据演示）" width="100%">
+
+- **Crossref 真伪核验 + 假 DOI 自动标 `[待核验]` 阻断**（`verify_refs.py`）：
+  ```bash
+  python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
+  ```
+  <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py 真实终端输出" width="100%">
+
+- **`.docx` 双验收阻断页脚丢失 / 编造数值 / 残留 `【待填】`（同时不误伤匿名化 `XXX`）**（`docx_audit.py`）：
+  ```bash
+  python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
+  ```
+  <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py verify 真实终端阻断输出（模拟数据演示）" width="100%">
+
+### 3. 学术去 AI 味前后对比可视化（Stage 5）
+
+<p align="center">
+  <img src="./examples/figures/deai_before_after.svg" alt="18 类分层去 AI 味前后对比可视化" width="100%">
+</p>
+
+| 对比维度 | 改写前（AI 模板腔） | 精修后（学术 A 档人声） | 自动化验收指标 |
+| :--- | :--- | :--- | :--- |
+| **段落行文** | 依据消费者感知价值理论，2025 年该品类退货率**并非**源于商品质量，**而是**冷链物流**作为生鲜履约的重要载体扮演着不可或缺的桥梁角色**。2025 年退货率从 8.4% 降至 5.1%，**此案例充分印证了数字化赋能的至关重要性，具有重要的现实意义**。 | 2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。 | 风险分 **`24.5 → 0.0`**（命中 5 类清零） |
+| **数据与格式** | 含 2025 / 8.4% / 5.1% 实测值与直接引语 | 全部实测数值原样守恒；直接引语自动跳过不误伤 | **数值守恒 OK · OOXML 结构零破坏** |
 
 ---
 
@@ -161,6 +253,30 @@ bash ./scripts/install.sh --target=claude --apply  # 确认安装
 
 ---
 
+## 3 分钟跑通演示
+
+无需配置任何第三方 Python 包（仅需 Python ≥ 3.10），复制以下 4 条命令即可用内置模拟数据亲眼跑通核心闭环：
+
+```bash
+# 1. 克隆仓库
+git clone https://github.com/changhe577-svg/paper-os.git && cd paper-os
+
+# 2. 剖析 120 份模拟问卷并自动反转反向题算 Cronbach's α
+python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+# 预期输出：自动排除问卷星元数据列，算出 α=0.8412 [良好]，并报出秒填/直线作答/重复答卷质量预警与选图建议
+
+# 3. 零依赖直出一张 95% CI 出版级矢量柱状图（SVG，可用浏览器或 Word 打开）
+python skills/paper-os/scripts/render_chart.py bar examples/data/survey_demo.csv --x 购买渠道 --y 复购意愿 --error ci95 --out paper_workspace/demo_bar.svg
+# 预期输出：生成 paper_workspace/demo_bar.svg（白底黑轴、Okabe-Ito 色板、95% CI 误差棒）
+
+# 4. 核验一条真实 DOI（联网只读 Crossref；如需纯离线体验，可改跑下方 docx_audit.py）
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+# 预期输出：[OK] 输出规范 GB/T 7714-2015 Nature AlphaFold 条目，退出码 0
+# （离线体验阻断假数据：python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx）
+```
+
+---
+
 ## 仓库结构
 
 ```text
@@ -176,7 +292,10 @@ bash ./scripts/install.sh --target=claude --apply  # 确认安装
 │   ├── workflow-showcase.jpg                        # Google Flow 生成 16:9 论文工艺视觉图
 │   └── qq-group-qr.jpg                              # Paper OS QQ 交流群二维码
 ├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
-├── examples/end-to-end-walkthrough.md               # 0→1 完整实跑案例与脚本输出对照
+├── examples/
+│   ├── end-to-end-walkthrough.md                    # 0→1 完整实跑案例与脚本输出对照
+│   ├── data/                                        # 可复现模拟演示数据（CSV / XLSX / DOCX）
+│   └── figures/                                     # 5 张科研矢量 SVG + 3 张终端快照 + 去 AI 味对比图
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本
 │   └── validate_repo.py                             # 全仓门禁校验（含低上下文行数上限硬检查）

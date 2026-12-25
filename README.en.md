@@ -12,11 +12,12 @@
 
 <p>
   <a href="./README.md">简体中文</a> · <strong>English</strong> &nbsp;|&nbsp;
+  <a href="#showcase">Showcase</a> ·
   <a href="#quick-install">Quick Install</a> ·
+  <a href="#3-minute-quick-demo">3-Min Demo</a> ·
   <a href="#6-stage-lifecycle">6-Stage Lifecycle</a> ·
-  <a href="#low-context-architecture">Low-Context Architecture</a> ·
+  <a href="#low-context-architecture">Low-Context</a> ·
   <a href="#four-zero-dependency-scripts">Stdlib Scripts</a> ·
-  <a href="./examples/end-to-end-walkthrough.md">Walkthrough</a> ·
   <a href="#contact--community">Community</a>
 </p>
 
@@ -40,6 +41,88 @@
 | **Stage 4 · Sectioned Drafting** | Chapter-by-chapter writing, voice calibration, bilingual abstract | [04-drafting-and-voice.md](./skills/paper-os/references/04-drafting-and-voice.md) | — | `drafts/ch01.md..chXX.md` |
 | **Stage 5 · Blind Review & De-AI** | 3-role peer review (incl. Devil's Advocate), 18-pattern scholarly de-AI | [05-review-and-de-ai.md](./skills/paper-os/references/05-review-and-de-ai.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) | `05_review_report.md` |
 | **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `final.docx` + defense kit |
+
+---
+
+## Showcase
+
+> All figures and terminal snapshots below are generated live from the **synthetic demo datasets** in [examples/data/](./examples/data/README.md) using the repository's zero-dependency Python stdlib scripts. Every command below can be copied and reproduced verbatim on a fresh clone.
+
+### 1. Zero-Dependency Publication SVG Figure Gallery (`render_chart.py`)
+
+No `matplotlib` or `pandas` required — generates clean white-background, spine-trimmed, colorblind-safe (Okabe-Ito / `RdBu_r`) vector SVGs ready for Word, PowerPoint, or LaTeX:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig1_bar_ci95.svg" alt="Bar chart with 95% CI (synthetic demo data)" width="100%">
+      <p align="center"><strong>1. Bar Chart + 95% CI Error Bars</strong> (synthetic demo)</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig2_strip_small_n.svg" alt="Small-sample strip plot with median and IQR (synthetic demo data)" width="100%">
+      <p align="center"><strong>2. Small-Sample Strip Plot + Median/IQR</strong> (n=6/group · synthetic demo)</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig3_line_trend.svg" alt="Multi-series line chart with 95% CI band (synthetic demo data)" width="100%">
+      <p align="center"><strong>3. Multi-Series Line + 95% CI Band + Redundant Encoding</strong> (synthetic demo)</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./examples/figures/fig4_scatter_ols.svg" alt="Scatter plot with OLS regression and 95% CI (synthetic demo data)" width="100%">
+      <p align="center"><strong>4. Scatter + OLS Fit + 95% CI + r/R²/p Annotation</strong> (synthetic demo)</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="./examples/figures/fig5_heatmap_corr.svg" alt="Lower-triangle correlation heatmap from XLSX (synthetic demo data)" width="76%"><br>
+  <strong>5. Lower-Triangle Pearson Correlation Heatmap (RdBu_r + significance stars · rendered directly from <code>.xlsx</code> synthetic demo)</strong>
+</p>
+
+<details>
+<summary><strong>Click to copy the exact reproduction commands for all 5 figures</strong></summary>
+
+```bash
+python skills/paper-os/scripts/render_chart.py bar examples/data/survey_demo.csv --x 购买渠道 --y 复购意愿 --error ci95 --title "不同购买渠道复购意愿对比（95% CI · 模拟数据演示）" --out examples/figures/fig1_bar_ci95.svg
+python skills/paper-os/scripts/render_chart.py strip examples/data/experiment_small_n.csv --x 分组 --y 配送耗时 --ylabel "配送耗时（分钟）" --title "小样本分组配送耗时分布（n=6/组 · 模拟数据演示）" --out examples/figures/fig2_strip_small_n.svg
+python skills/paper-os/scripts/render_chart.py line examples/data/trend_demo.csv --x 月份 --y 准时履约率 --hue 策略 --error ci95 --ylabel "准时履约率（%）" --title "两类调度策略月度准时履约率趋势（95% CI · 模拟数据演示）" --out examples/figures/fig3_line_trend.svg
+python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo.csv --x 页面清晰度 --y 复购意愿 --hue 购买渠道 --title "页面清晰度与复购意愿线性关系（OLS + 95% CI · 模拟数据演示）" --out examples/figures/fig4_scatter_ols.svg
+python skills/paper-os/scripts/render_chart.py heatmap examples/data/survey_demo.xlsx --cols 界面美观,导航清晰,操作繁琐,履约时效,复购意愿 --title "量表题项与复购意愿相关矩阵（模拟数据演示）" --out examples/figures/fig5_heatmap_corr.svg
+```
+
+</details>
+
+### 2. Real Script Terminal Snapshots
+
+- **Survey profiling + reverse-scored Cronbach's alpha + quality guardrails** (`profile_data.py`):
+  ```bash
+  python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+  ```
+  <img src="./examples/figures/term_profile_data.svg" alt="profile_data.py real terminal output (synthetic demo)" width="100%">
+
+- **Real Crossref DOI verification + fabricated DOI blocking (`[待核验]`, exit 2)** (`verify_refs.py`):
+  ```bash
+  python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 10.9999/fake-doi-000 --style gbt7714
+  ```
+  <img src="./examples/figures/term_verify_refs.svg" alt="verify_refs.py real terminal output" width="100%">
+
+- **`.docx` dual verification catching dropped footers, altered numbers, and `【待填】` residue while sparing anonymized `XXX`** (`docx_audit.py`):
+  ```bash
+  python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx
+  ```
+  <img src="./examples/figures/term_docx_audit.svg" alt="docx_audit.py verify real terminal FAIL report (synthetic demo)" width="100%">
+
+### 3. Scholarly De-AI Before/After Comparison (Stage 5)
+
+<p align="center">
+  <img src="./examples/figures/deai_before_after.svg" alt="Before and after scholarly de-AI comparison card" width="100%">
+</p>
+
+| Dimension | Before (Template AI Prose) | After (Scholarly Voice) | Automated Gate |
+| :--- | :--- | :--- | :--- |
+| **Style & Density** | Formulaic theory opener, strawman contrast, copula avoidance, buzzwords & inflated closing | Direct causal prose aligned with empirical findings | Risk score **`24.5 → 0.0`** |
+| **Integrity & Layout** | Contains `2025`, `8.4%`, `5.1%` & direct interviewee quote | Exact figures preserved; direct quote skipped by scanner | **Exact number conservation OK · Zero OOXML loss** |
 
 ---
 
@@ -93,6 +176,30 @@ npx skills add changhe577-svg/paper-os
 
 - **Windows / macOS / Linux safe scripts** (dry-run by default): `.\scripts\install.ps1 -Target antigravity -Apply` or `bash ./scripts/install.sh --target=claude --apply`.
 - **Web Chat paste-ready edition** (no CLI needed): copy [dist/prompt-lite.md](./dist/prompt-lite.md).
+
+---
+
+## 3-Minute Quick Demo
+
+Try the full stdlib loop immediately on any machine with Python ≥ 3.10 (zero `pip install` needed):
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/changhe577-svg/paper-os.git && cd paper-os
+
+# 2. Profile 120 synthetic survey rows with automatic reverse-scored Cronbach's alpha
+python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale "界面体验=界面美观,导航清晰,-操作繁琐"
+# Expected: excludes survey metadata, reports α=0.8412, flags speeders/straight-lining, and suggests chart types
+
+# 3. Render a publication-ready 95% CI vector bar chart (SVG) with zero external libraries
+python skills/paper-os/scripts/render_chart.py bar examples/data/survey_demo.csv --x 购买渠道 --y 复购意愿 --error ci95 --out paper_workspace/demo_bar.svg
+# Expected: writes paper_workspace/demo_bar.svg (clean white canvas, Okabe-Ito palette, 95% CI bars)
+
+# 4. Verify a real DOI via Crossref (or run the offline .docx verification guardrail below)
+python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
+# Expected: prints verified Nature AlphaFold citation with exit code 0
+# (Offline alternative: python skills/paper-os/scripts/docx_audit.py verify examples/data/demo_orig.docx examples/data/demo_tampered.docx)
+```
 
 ---
 

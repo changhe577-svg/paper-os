@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="460" viewBox="0 0 720 460">
+  <title>量表题项与复购意愿相关矩阵（模拟数据演示）</title>
+  <defs>
+    <linearGradient id="rdbu_r" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#B2182B"/><stop offset="50%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#2166AC"/></linearGradient>
+    <style>text { font-family: 'Microsoft YaHei', 'SimSun', 'PingFang SC', 'Noto Sans CJK SC', 'Times New Roman', sans-serif; fill: #1F2937; }</style>
+  </defs>
+  <rect x="0" y="0" width="720" height="460" fill="#FFFFFF"/>
+  <text x="360.0" y="28" text-anchor="middle" font-size="15" font-weight="600">量表题项与复购意愿相关矩阵（模拟数据演示）</text>
+  <text x="178.0" y="90.20" text-anchor="end" font-size="11.5">界面美观</text>
+  <text x="220.20" y="412.00" text-anchor="middle" font-size="11.5">界面美观</text>
+  <rect x="186.00" y="52.00" width="68.40" height="68.40" fill="#B2182B" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="220.20" y="90.23" text-anchor="middle" font-size="11.5" fill="#FFFFFF">1.00</text>
+  <text x="178.0" y="158.60" text-anchor="end" font-size="11.5">导航清晰</text>
+  <text x="288.60" y="412.00" text-anchor="middle" font-size="11.5">导航清晰</text>
+  <rect x="186.00" y="120.40" width="68.40" height="68.40" fill="#CA616E" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="220.20" y="158.63" text-anchor="middle" font-size="11.5" fill="#FFFFFF">0.69***</text>
+  <rect x="254.40" y="120.40" width="68.40" height="68.40" fill="#B2182B" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="288.60" y="158.63" text-anchor="middle" font-size="11.5" fill="#FFFFFF">1.00</text>
+  <text x="178.0" y="227.00" text-anchor="end" font-size="11.5">操作繁琐</text>
+  <text x="357.00" y="412.00" text-anchor="middle" font-size="11.5">操作繁琐</text>
+  <rect x="186.00" y="188.80" width="68.40" height="68.40" fill="#6F9CC9" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="220.20" y="227.03" text-anchor="middle" font-size="11.5" fill="#111827">-0.65***</text>
+  <rect x="254.40" y="188.80" width="68.40" height="68.40" fill="#7CA5CE" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="288.60" y="227.03" text-anchor="middle" font-size="11.5" fill="#111827">-0.59***</text>
+  <rect x="322.80" y="188.80" width="68.40" height="68.40" fill="#B2182B" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="357.00" y="227.03" text-anchor="middle" font-size="11.5" fill="#FFFFFF">1.00</text>
+  <text x="178.0" y="295.40" text-anchor="end" font-size="11.5">履约时效</text>
+  <text x="425.40" y="412.00" text-anchor="middle" font-size="11.5">履约时效</text>
+  <rect x="186.00" y="257.20" width="68.40" height="68.40" fill="#D37B86" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="220.20" y="295.43" text-anchor="middle" font-size="11.5" fill="#111827">0.57***</text>
+  <rect x="254.40" y="257.20" width="68.40" height="68.40" fill="#DC969F" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="288.60" y="295.43" text-anchor="middle" font-size="11.5" fill="#111827">0.46***</text>
+  <rect x="322.80" y="257.20" width="68.40" height="68.40" fill="#86ACD2" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="357.00" y="295.43" text-anchor="middle" font-size="11.5" fill="#111827">-0.55***</text>
+  <rect x="391.20" y="257.20" width="68.40" height="68.40" fill="#B2182B" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="425.40" y="295.43" text-anchor="middle" font-size="11.5" fill="#FFFFFF">1.00</text>
+  <text x="178.0" y="363.80" text-anchor="end" font-size="11.5">复购意愿</text>
+  <text x="493.80" y="412.00" text-anchor="middle" font-size="11.5">复购意愿</text>
+  <rect x="186.00" y="325.60" width="68.40" height="68.40" fill="#CF6E7A" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="220.20" y="363.82" text-anchor="middle" font-size="11.5" fill="#FFFFFF">0.63***</text>
+  <rect x="254.40" y="325.60" width="68.40" height="68.40" fill="#D37C87" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="288.60" y="363.82" text-anchor="middle" font-size="11.5" fill="#111827">0.57***</text>
+  <rect x="322.80" y="325.60" width="68.40" height="68.40" fill="#709DCA" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="357.00" y="363.82" text-anchor="middle" font-size="11.5" fill="#111827">-0.64***</text>
+  <rect x="391.20" y="325.60" width="68.40" height="68.40" fill="#D78690" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="425.40" y="363.82" text-anchor="middle" font-size="11.5" fill="#111827">0.52***</text>
+  <rect x="459.60" y="325.60" width="68.40" height="68.40" fill="#B2182B" stroke="#E5E7EB" stroke-width="0.9"/>
+  <text x="493.80" y="363.82" text-anchor="middle" font-size="11.5" fill="#FFFFFF">1.00</text>
+  <rect x="546.0" y="52.0" width="14" height="342.0" fill="url(#rdbu_r)" stroke="#9CA3AF" stroke-width="0.8"/>
+  <text x="566.0" y="56.0" font-size="10.5">+1.0</text>
+  <text x="566.0" y="227.0" font-size="10.5">0.0</text>
+  <text x="566.0" y="398.0" font-size="10.5">-1.0</text>
+  <text x="360.0" y="450" text-anchor="middle" font-size="10" fill="#6B7280">注：* p&lt;0.05, ** p&lt;0.01, *** p&lt;0.001（Pearson 双侧检验，RdBu_r 发散色阶）</text>
+</svg>

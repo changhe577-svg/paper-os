@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="738" viewBox="0 0 960 738">
+  <title>Paper OS · profile_data.py（模拟问卷剖析 + 反向题 Cronbach α + 质量拦截）</title>
+  <rect x="0" y="0" width="960" height="738" rx="10" fill="#0F172A"/>
+  <rect x="0" y="0" width="960" height="36" rx="10" fill="#1E293B"/>
+  <rect x="0" y="24" width="960" height="12" fill="#1E293B"/>
+  <circle cx="20" cy="18" r="5.5" fill="#EF4444"/>
+  <circle cx="38" cy="18" r="5.5" fill="#F59E0B"/>
+  <circle cx="56" cy="18" r="5.5" fill="#10B981"/>
+  <text x="480.0" y="22" text-anchor="middle" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#94A3B8">Paper OS · profile_data.py（模拟问卷剖析 + 反向题 Cronbach α + 质量拦截）</text>
+  <rect x="882" y="8" width="64" height="20" rx="4" fill="#14532D"/>
+  <text x="914" y="22" text-anchor="middle" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#86EFAC">exit 0</text>
+  <text x="20" y="56" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" font-weight="600" fill="#38BDF8" xml:space="preserve">$ python skills/paper-os/scripts/profile_data.py examples/data/survey_demo.csv --group 购买渠道 --scale</text>
+  <text x="20" y="76" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" font-weight="600" fill="#38BDF8" xml:space="preserve">    "界面体验=界面美观,导航清晰,-操作繁琐"</text>
+  <text x="20" y="96" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" font-weight="600" fill="#F8FAFC" xml:space="preserve">=== 科研数据剖析摘要: survey_demo.csv (120 行 × 11 列, utf-8-sig) ===</text>
+  <text x="20" y="116" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [id_like        ] 序号               n=120 缺=0 唯一值=120</text>
+  <text x="20" y="136" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [metadata/submit_time] 提交时间             n=120 缺=0 唯一值=60</text>
+  <text x="20" y="156" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [metadata/duration] 所用时间             n=120 缺=0 唯一值=67</text>
+  <text x="20" y="176" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [metadata/source ] 来源               n=120 缺=0 唯一值=2</text>
+  <text x="20" y="196" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [categorical        ] 购买渠道             n=120 缺=0 唯一值=3</text>
+  <text x="20" y="216" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [数值] 页面清晰度            n=120 缺=0 | mean=3.6368±0.7452 med=3.57 (IQR=0.985) skew=0.214 out=0</text>
+  <text x="20" y="236" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [量表] 界面美观             n=120 缺=0 | mean=3.675 med=4.0 | 分布[2:4.2% 3:41.7% 4:36.7% 5:17.5%]</text>
+  <text x="20" y="256" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [量表] 导航清晰             n=120 缺=0 | mean=3.6 med=3.0 | 分布[2:4.2% 3:46.7% 4:34.2% 5:15.0%]</text>
+  <text x="20" y="276" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [量表] 操作繁琐             n=120 缺=0 | mean=2.3583 med=2.0 | 分布[1:18.3% 2:35.8% 3:37.5% 4:8.3%]</text>
+  <text x="20" y="296" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [量表] 履约时效             n=120 缺=0 | mean=3.6167 med=4.0 | 分布[2:6.7% 3:42.5% 4:33.3% 5:17.5%]</text>
+  <text x="20" y="316" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  [数值] 复购意愿             n=120 缺=0 | mean=3.6681±0.6964 med=3.64 (IQR=0.925) skew=0.099 out=0</text>
+  <text x="20" y="336" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve"></text>
+  <text x="20" y="356" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">--- 分组样本量 ---</text>
+  <text x="20" y="376" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve">  购买渠道: {'小程序': 46, 'App端': 42, '网页端': 32}</text>
+  <text x="20" y="396" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve"></text>
+  <text x="20" y="416" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">--- 量表信度（Cronbach's α）与维度均分 ---</text>
+  <text x="20" y="436" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#4ADE80" xml:space="preserve">  界面体验 (3题, 反向反转:操作繁琐[1-5], n=120): α=0.8412 [良好] | 维度均分=3.6389±0.7213</text>
+  <text x="20" y="456" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve"></text>
+  <text x="20" y="476" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">--- 主动拦截与风险提醒 ---</text>
+  <text x="20" y="496" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">  [!] 已自动识别并从分析/选图中排除元数据或 ID 列: ['序号', '提交时间', '所用时间', '来源']</text>
+  <text x="20" y="516" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">  [!] 【问卷质量警告】列 `所用时间` 检测到 4/120 份（3.3%）答题时长过短（&lt;21秒，最短 8秒），疑似秒填无效问卷</text>
+  <text x="20" y="536" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">  [!] 【问卷质量警告】检测到 15/120 份（12.5%）答卷存在直线作答（量表题行内方差为 0），建议筛查剔除</text>
+  <text x="20" y="556" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#FBBF24" xml:space="preserve">  [!] 【问卷质量警告】检测到 1 份多余重复答卷（共涉及 2/120 行，重复率 0.8%，分析列内容完全一致），建议核查去重</text>
+  <text x="20" y="576" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#E2E8F0" xml:space="preserve"></text>
+  <text x="20" y="596" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">--- 选图建议 ---</text>
+  <text x="20" y="616" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">  * 分组分布对比（购买渠道 × 页面清晰度）：推荐【箱线图/小提琴图叠加半透明散点】或【带误差棒柱状图】</text>
+  <text x="20" y="636" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">  * 有序 Likert 量表分布（界面美观, 导航清晰, 操作繁琐, 履约时效 等 4 项）：推荐【发散堆叠条形图（Diverging Stacked</text>
+  <text x="20" y="656" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">    Bar）或分档频数百分比表】，勿画裸均值柱</text>
+  <text x="20" y="676" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">  * 双连续变量关系（页面清晰度 vs 复购意愿，r=0.86, p &lt; 0.0001）：推荐【散点图 + 回归拟合线 + 95% CI】，</text>
+  <text x="20" y="696" font-family="'Cascadia Mono', 'JetBrains Mono', 'Consolas', 'Microsoft YaHei', monospace" font-size="12" fill="#A78BFA" xml:space="preserve">    并在图角标注已实算的 r 与 p 值</text>
+</svg>
