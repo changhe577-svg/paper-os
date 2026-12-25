@@ -1,12 +1,13 @@
 ﻿<#
 .SYNOPSIS
     一键安装 paper-os Skill 到本机 Antigravity / Claude Code / Codex / Cursor 技能目录。
-    默认运行在安全只读预览模式（Dry-Run）；传入 -Apply 才会真正执行复制。
+    默认运行在安全只读预览模式（Dry-Run）；传入 -Apply 才会真正执行复制，覆盖前自动备份旧版本。
 .EXAMPLE
     .\scripts\install.ps1
     .\scripts\install.ps1 -Target antigravity -Apply
     .\scripts\install.ps1 -Target all -Apply
 #>
+[CmdletBinding()]
 param(
     [switch]$Apply,
     [ValidateSet("antigravity", "claude", "codex", "cursor", "all")]
@@ -16,6 +17,8 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $SkillsRoot = Join-Path $RepoRoot "skills"
+$BackupRoot = Join-Path $env:USERPROFILE ".paper-os-backups"
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $SkillNames = @(
     "paper-os"
 )
@@ -30,7 +33,7 @@ $TargetMap = @{
 $Targets = if ($Target -eq "all") { @("antigravity", "claude", "codex", "cursor") } else { @($Target) }
 
 Write-Host "=== Paper OS Skill Installer ===" -ForegroundColor Cyan
-Write-Host ("Mode: {0}" -f ($(if ($Apply) { "APPLY (copying files)" } else { "DRY-RUN (read-only preview; pass -Apply to install)" })))
+Write-Host ("Mode: {0}" -f ($(if ($Apply) { "APPLY (backing up existing installs before copying)" } else { "DRY-RUN (read-only preview; pass -Apply to install)" })))
 
 foreach ($t in $Targets) {
     $destRoot = $TargetMap[$t]
@@ -42,17 +45,27 @@ foreach ($t in $Targets) {
             Write-Warning "Skip missing skill: $src"
             continue
         }
+        $backupTarget = Join-Path (Join-Path $BackupRoot $t) ("{0}_{1}" -f $sk, $Timestamp)
         if ($Apply) {
             if (-not (Test-Path -LiteralPath $destRoot)) {
                 New-Item -ItemType Directory -Path $destRoot -Force | Out-Null
             }
             if (Test-Path -LiteralPath $dst) {
-                Remove-Item -LiteralPath $dst -Recurse -Force
+                $backupParent = Split-Path -Parent $backupTarget
+                if (-not (Test-Path -LiteralPath $backupParent)) {
+                    New-Item -ItemType Directory -Path $backupParent -Force | Out-Null
+                }
+                Move-Item -LiteralPath $dst -Destination $backupTarget -Force
+                Write-Host "  [BACKUP] Existing $dst -> $backupTarget" -ForegroundColor DarkYellow
             }
             Copy-Item -Path $src -Destination $dst -Recurse -Force
             Write-Host "  [OK] Installed $sk -> $dst" -ForegroundColor Green
         } else {
-            Write-Host "  [DRY-RUN] Would copy $sk -> $dst"
+            if (Test-Path -LiteralPath $dst) {
+                Write-Host "  [DRY-RUN] Would back up existing $dst -> $backupTarget, then copy $sk"
+            } else {
+                Write-Host "  [DRY-RUN] Would copy $sk -> $dst"
+            }
         }
     }
 }

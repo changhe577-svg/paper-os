@@ -2,6 +2,44 @@
 
 本文件记录 `paper-os`（Paper OS）的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
 
+## [3.0.1] - 2026-12-25
+
+### 修复与加固（对应模拟试跑 Issue #1 全部 25 项清单）
+
+#### P0 核心防线修复
+- **`profile_data.py` 支持 `.xlsx` 与损坏二进制拦截（#1）**：检测 `PK` Zip / `.xls` 文件头，使用纯标准库 `zipfile + xml.etree.ElementTree` 直接解析 `.xlsx` 首个工作表（含共享字符串与 Excel 日期序列转换）；对损坏压缩包、旧版 `.xls` 与二进制文件直接报错并返回非零退出码，杜绝静默输出乱码。
+- **`verify_refs.py search-title` 礼貌池、429 重试与 Crossref 自动降级（#2）**：OpenAlex 请求默认携带 `mailto` 礼貌池参数、可选 `--api-key`/`OPENALEX_API_KEY` 与合规联系邮箱 `User-Agent`；对 HTTP 429 / 5xx 及瞬态网络错误实施上限 3 次指数退避重试（支持 `Retry-After`）；限流耗尽时默认自动降级至 Crossref 标题检索，彻底失败时明确提示改用 `check-doi`。
+- **`verify_refs.py` GB/T 7714 副标题与外文作者规范化（#3）**：Crossref 解析自动合并 `title + subtitle`（修复如 E-S-QUAL 副标题截断问题）；GB/T 7714 外文作者统一规范为「姓 + 名首字母缩写」（如 `Parasuraman A, Zeithaml V A, Malhotra A`），中文作者原样保留。
+- **`docx_audit.py` 终稿残留占位符全篇硬拦截（#15）**：新增 `E4_placeholder_residue` 硬红线，全篇（含正文、参考文献、表格）扫描 `【待填…】`、`[待核验]`、`TODO`、`TBD`、`FIXME`、`XXX`，`verify` 阶段强制阻断并精确定位段落/单元格 ID。
+
+#### P1 准确性与防误导修复
+- **`profile_data.py` 问卷数据健壮性与质量体检（#4, #5, #6, #7, #18, #19, #20）**：
+  - 检测重复表头并自动加后缀区分且输出警告，避免覆盖前列数据（#4）；
+  - 空文件、仅表头、全缺失表报错并返回非零退出码（#5）；
+  - 识别 1–5 / 1–7 数值型 Likert 量表与常见中英文文本 Likert 量表（自动 1–5 有序编码），输出频数与百分比分布且不误报 IQR 离群点（#6）；
+  - 内置问卷星 / 腾讯问卷元数据列（序号、提交时间、所用时间、来源、来自IP 等）自动排除出分析与选图，并对 IP/隐私列单独发出脱敏提醒（#7）；
+  - 新增问卷质量检测：答题时长过短（秒填）、直线作答（量表行内方差为 0）、重复答卷告警与占比；常量列不进入相关矩阵与热力图建议（#18）；
+  - 支持逗号/分号/制表符分隔符嗅探、UTF-16 BOM/无 BOM 识别，以及乱码列名/单列未切开合理性报错（#19）；
+  - `--group` 指定不存在列名时立即报错并列出可用列名（#20）。
+- **`docx_audit.py` 默认锁段、内容对齐与精准核验（#8, #9, #17, #21）**：
+  - 未传 `--allowed-paragraphs` 时默认自动锁定封面、标题、参考文献与致谢/声明/目录段，改动即阻断；传入 `--allowed-paragraphs` 时作为显式放行白名单（#8）；
+  - 数字守恒自动排除图号、表号与 `[n]` 引用编号噪声，仅比对真实正文数据数值（#9）；
+  - 段落比对升级为基于 `difflib.SequenceMatcher` 的内容对齐，增删段落不再引发后续段落级联误报或图片节点错位（#17）；
+  - `--before` 基线快照文件缺失或 JSON 损坏时立即报错退出，禁止静默现算冒充基线比对（#21）。
+- **`verify_refs.py` 期号与 APA 著者-出版年审计（#10, #16）**：
+  - 修复无卷号有期号时丢期号问题，GB/T 7714 规范输出「刊名, 年(期): 页码」（#10）；
+  - `audit-docx` 新增 APA 著者-出版年制识别与文内/文末交叉核对；对未识别体制或零引用空转禁止假 PASS，返回非零退出码（#16）。
+
+#### P2 一致性与体验优化
+- 全仓统一 Stage 5 产物文件名为 `05_review_report.md` 并纳入 `validate_repo.py` 硬门禁（#11）；
+- `scripts/install.sh` 与 `scripts/install.ps1` 拒绝未知参数报错退出，并在覆盖已有安装前自动备份旧目录至 `~/.paper-os-backups/`（#12）；
+- `profile_data.py` 常量列输出零方差警告，并纯标准库实算 Pearson 双侧 `p` 值与选图建议对齐（#13）；
+- `docx_audit.py verify` 精准追踪并展示表格单元格变动位置（如 `T0R0C0P0`）（#14）；
+- `verify_refs.py format` 缺字段时不输出双标点并标注缺失字段提醒（#22）；
+- `docx_audit.py scan` 对单一正常学术衔接词（如「综上所述」）免误报高风险 A2，仅组合命中才计分并保留引语保护（#23）；
+- `docx_audit.py` 对 `--allowed-paragraphs` / `--paragraphs` 非法参数提供友好用法提示（#24）；
+- 按 Cursor Native Plugin 规范为 `.cursor-plugin/plugin.json` 补齐 `"skills": "./skills/"` 路径声明并纳入 `validate_repo.py` 强制校验（#25）。
+
 ## [3.0.0] - 2026-12-24
 
 ### 架构跃升：Paper OS 论文从 0 到 1 全流程一体化工作台（`paper-os`）

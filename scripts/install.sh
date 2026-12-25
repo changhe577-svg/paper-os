@@ -3,17 +3,27 @@ set -euo pipefail
 
 # Safe installer for paper-os Skill (macOS / Linux)
 # Runs in dry-run preview mode by default; pass --apply to copy files.
+# Overwriting an existing install automatically backs up the old directory first.
 
 APPLY=false
 TARGET="claude"
+
+usage() {
+  echo "Usage: ./scripts/install.sh [--target=claude|codex|antigravity|cursor|all] [--apply]"
+}
 
 for arg in "$@"; do
   case "$arg" in
     --apply) APPLY=true ;;
     --target=*) TARGET="${arg#*=}" ;;
     -h|--help)
-      echo "Usage: ./scripts/install.sh [--target=claude|codex|antigravity|cursor|all] [--apply]"
+      usage
       exit 0
+      ;;
+    *)
+      echo "[ERROR] Unknown argument: $arg" >&2
+      usage >&2
+      exit 1
       ;;
   esac
 done
@@ -21,6 +31,8 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)/skills"
 SKILLS=("paper-os")
+BACKUP_ROOT="$HOME/.paper-os-backups"
+TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 
 get_dest() {
   case "$1" in
@@ -28,7 +40,7 @@ get_dest() {
     claude)      echo "$HOME/.claude/skills" ;;
     codex)       echo "$HOME/.codex/skills" ;;
     cursor)      echo "$HOME/.cursor/skills" ;;
-    *) echo "Unknown target: $1" >&2; exit 1 ;;
+    *) echo "[ERROR] Unknown target: $1" >&2; exit 1 ;;
   esac
 }
 
@@ -40,7 +52,7 @@ fi
 
 echo "=== Paper OS Skill Installer ==="
 if [ "$APPLY" = true ]; then
-  echo "Mode: APPLY (copying files)"
+  echo "Mode: APPLY (backing up existing installs before copying)"
 else
   echo "Mode: DRY-RUN (read-only preview; pass --apply to install)"
 fi
@@ -58,11 +70,20 @@ for t in "${TARGETS[@]}"; do
     fi
     if [ "$APPLY" = true ]; then
       mkdir -p "$dest_root"
-      rm -rf "$dst"
+      if [ -e "$dst" ]; then
+        backup_dir="$BACKUP_ROOT/$t/${sk}_${TIMESTAMP}"
+        mkdir -p "$(dirname "$backup_dir")"
+        mv "$dst" "$backup_dir"
+        echo "  [BACKUP] Existing $dst -> $backup_dir"
+      fi
       cp -R "$src" "$dst"
       echo "  [OK] Installed $sk -> $dst"
     else
-      echo "  [DRY-RUN] Would copy $sk -> $dst"
+      if [ -e "$dst" ]; then
+        echo "  [DRY-RUN] Would back up existing $dst -> $BACKUP_ROOT/$t/${sk}_${TIMESTAMP}, then copy $sk"
+      else
+        echo "  [DRY-RUN] Would copy $sk -> $dst"
+      fi
     fi
   done
 done

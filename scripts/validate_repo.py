@@ -145,12 +145,17 @@ def check_plugin_manifests(expected_version: str) -> None:
         if data.get("license") != "MIT":
             fail(f"{pf.relative_to(ROOT)} license 不为 MIT")
         skills_ref = data.get("skills")
+        if not skills_ref:
+            fail(f"{pf.relative_to(ROOT)} 缺少 skills 路径声明字段")
         if isinstance(skills_ref, list):
             for s in skills_ref:
                 if not (ROOT / s).exists():
                     fail(f"{pf.relative_to(ROOT)} 引用路径不存在: {s}")
-        elif isinstance(skills_ref, str) and not (ROOT / skills_ref).exists():
-            fail(f"{pf.relative_to(ROOT)} 引用路径不存在: {skills_ref}")
+        elif isinstance(skills_ref, str):
+            if not (ROOT / skills_ref).exists():
+                fail(f"{pf.relative_to(ROOT)} 引用路径不存在: {skills_ref}")
+        else:
+            fail(f"{pf.relative_to(ROOT)} 的 skills 字段类型无效")
 
     mkt = json.loads(read_utf8(ROOT / ".claude-plugin" / "marketplace.json"))
     plugins = mkt.get("plugins", [])
@@ -170,6 +175,8 @@ def check_markdown_links() -> None:
         if ".git" in md.parts:
             continue
         txt = read_utf8(md)
+        if md.name != "CHANGELOG.md" and "05_review_and_deai.md" in txt:
+            fail(f"{md.relative_to(ROOT)} 残留旧 Stage 5 文件名 05_review_and_deai.md（应统一为 05_review_report.md）")
         for m in link_re.finditer(txt):
             rel = m.group(1)
             target = (md.parent / rel).resolve()

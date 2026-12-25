@@ -3,11 +3,12 @@
 零依赖 Word（.docx）OOXML 结构体检、分层 AI 痕迹扫描、图表编号核查与改后双验收工具。
 
 特点：
-- 仅使用 Python 3 标准库（zipfile / xml.etree.ElementTree / re / json），无需安装 python-docx；
+- 仅使用 Python 3 标准库（zipfile / xml.etree.ElementTree / difflib / re / json），无需安装 python-docx；
 - 全程只读，绝不修改任何输入文档；
 - 遵循低上下文设计：终端默认输出紧凑摘要，支持 --out 将完整明细落盘 JSON；
-- 提供 inspect（结构体检 + 图表题注核查）、scan（逐段 AI 痕迹预检）、
-  verify（结构零破坏 + 锁定段 + 终稿洁净 + 数字守恒 + 图表引用一致性 + 前后对比）三大子命令。
+- 提供 inspect（结构体检 + 默认锁定区识别 + 图表题注核查）、scan（逐段 AI 痕迹与占位符预检）、
+  verify（内容对齐 diff + 默认锁定封面/标题/参考文献/致谢 + 表格改动定位 + 残留占位符阻断 +
+  排除图/表/引用编号的精准数字守恒 + 图表引用一致性 + 基线严格校验）三大子命令。
 
 协议：MIT License
 """
@@ -15,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import sys
@@ -52,6 +54,14 @@ NUMBER_TOKEN_RE = re.compile(
 )
 
 SECTION_NUM_PREFIX_RE = re.compile(r"^\s*\d+(?:\.\d+)+\s+")
+REF_LIST_PREFIX_RE = re.compile(r"^\s*(?:\[\d+\]|\d+\.)\s+")
+# 排除正文中的顺序引用编号 [1]、[1-3]、[1, 3] 与图/表编号（#9）
+INLINE_CITATION_NUM_RE = re.compile(r"\[(?:\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,，]\s*\d+(?:\s*[-–—]\s*\d+)?)*)\]")
+FIG_TBL_NUM_TOKEN_RE = re.compile(
+    r"(?:图|表|Fig\.?|Figure|Table|Tab\.?)\s*\d+(?:[-.]\d+)?"
+    r"(?:\s*(?:[-–—~～、,，]|和|与)\s*\d+(?:[-.]\d+)?)*(?!\s*[%‰])",
+    re.IGNORECASE,
+)
 
 # 独立图题 / 表题识别（段首）
 FIG_CAPTION_RE = re.compile(r"^\s*(?:图|Fig\.?|Figure)\s*(\d+(?:[-.]\d+)?)\b", re.IGNORECASE)
@@ -59,6 +69,23 @@ TBL_CAPTION_RE = re.compile(r"^\s*(?:表|Table)\s*(\d+(?:[-.]\d+)?)\b", re.IGNOR
 # 正文交叉引用识别（非题注段落中出现）
 FIG_MENTION_RE = re.compile(r"(?:图|Fig\.?|Figure)\s*(\d+(?:[-.]\d+)?)(?!\s*%)", re.IGNORECASE)
 TBL_MENTION_RE = re.compile(r"(?:表|Table)\s*(\d+(?:[-.]\d+)?)(?!\s*%)", re.IGNORECASE)
+
+# 终稿残留未完成占位符 / 待核验标记（硬红线，#15）
+PLACEHOLDER_RESIDUE_RE = re.compile(
+    r"(?:【\s*(?:待填|待补充?|待核验|待完善|待修改|待确认)[^】\n]*】|"
+    r"\[\s*(?:待填|待补充?|待核验|材料稀薄|待确认)[^\]\n]*\]|"
+    r"(?<![A-Za-z0-9_])(?:TODO|TBD|FIXME|XXX)(?![A-Za-z0-9_]))"
+)
+
+# 温和正常学术衔接词（单一出现时不误报高风险 A2，仅组合出现才计入，#23）
+MILD_ACADEMIC_TRANSITION_RE = re.compile(r"(?:综上所述|总而言之|由此可见|不难看出)")
+
+# 默认锁定章节识别（#8）
+REF_SECTION_HEADING_RE = re.compile(r"^(?:参考文献|References?)$", re.IGNORECASE)
+ACK_OR_DECL_HEADING_RE = re.compile(
+    r"^(?:致\s*谢|谢\s*辞|Acknowledgements?|原创性声明|学位论文使用授权声明|版权声明|目\s*录|Contents?)$",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -88,7 +115,7 @@ SCAN_RULES: list[RuleSpec] = [
         label="段末套路总结或泛化拔高",
         weight=3.0,
         pattern=re.compile(
-            r"(?:综上所述|总而言之|由此可见|不难看出|此案例(?:充分)?(?:印证|揭示|挑战|表明)了|"
+            r"(?:此案例(?:充分)?(?:印证|揭示|挑战|表明)了|"
             r"具有重要的(?:理论意义|现实意义|战略意义|指导意义)|前景广阔|未来可期|开辟了新方向|提供了全新思路)"
         ),
     ),
@@ -260,6 +287,15 @@ SCAN_RULES: list[RuleSpec] = [
         hard=True,
         skip_quotes=False,
     ),
+    RuleSpec(
+        code="E4_placeholder_residue",
+        category="E.标点与残渣",
+        label="残留未完成占位符或待核验标记（硬红线）",
+        weight=5.0,
+        pattern=PLACEHOLDER_RESIDUE_RE,
+        hard=True,
+        skip_quotes=False,
+    ),
 ]
 
 OPENER_CONNECTIVE_RE = re.compile(
@@ -425,27 +461,100 @@ def audit_figure_table_refs(paragraphs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def detect_default_locked_paragraphs(paragraphs: list[dict[str, Any]]) -> dict[int, str]:
+    """自动识别默认锁定段落：封面/前置分节、标题、参考文献节、致谢/声明/目录节（#8）。"""
+    locked: dict[int, str] = {}
+
+    # 1. 文档前部的首个分节符及之前段落视为封面/前置信息区
+    first_sect_idx: int | None = None
+    for p in paragraphs[:20]:
+        if p["has_sect_pr"]:
+            first_sect_idx = p["index"]
+            break
+    if first_sect_idx is not None:
+        for i in range(0, first_sect_idx + 1):
+            locked[i] = "封面/前置节"
+
+    # 2. 遍历识别标题、无分节符封面元数据、参考文献、致谢/声明/目录
+    active_locked_section: str | None = None
+    seen_body_heading = False
+    cover_meta_re = re.compile(r"^(?:姓名|作者|学号|专业|学院|院系|指导教师|导师|班级|提交日期|完成日期)[:：]")
+    for p in paragraphs:
+        idx = p["index"]
+        txt = p["text"].strip()
+        style_low = (p.get("style") or "").lower()
+
+        if any(k in style_low for k in ("title", "subtitle", "cover")) or "封面" in p.get("style", ""):
+            locked.setdefault(idx, "封面/标题")
+        elif not seen_body_heading and idx < 15 and len(txt) <= 45 and cover_meta_re.match(txt):
+            locked.setdefault(idx, "封面信息")
+
+        is_ref_heading = bool(txt and REF_SECTION_HEADING_RE.fullmatch(txt))
+        is_ack_heading = bool(txt and ACK_OR_DECL_HEADING_RE.fullmatch(txt))
+
+        if is_ref_heading:
+            active_locked_section = "参考文献"
+            locked[idx] = "标题/参考文献"
+            seen_body_heading = True
+            continue
+        if is_ack_heading:
+            active_locked_section = "致谢/声明/目录"
+            locked[idx] = "标题/致谢"
+            seen_body_heading = True
+            continue
+
+        if p["is_heading"]:
+            active_locked_section = None
+            locked.setdefault(idx, "标题")
+            if not any(k in style_low for k in ("title", "subtitle", "cover")):
+                seen_body_heading = True
+            continue
+
+        if active_locked_section is not None and txt:
+            locked.setdefault(idx, active_locked_section)
+
+    return locked
+
+
 def parse_paragraph_selector(spec: str | None) -> set[int] | None:
-    if not spec:
+    """解析段落索引白名单规格，如 '2-15' 或 '1,3,5-8'；非法输入给出友好用法提示（#24）。"""
+    if spec is None:
         return None
+    cleaned = spec.strip()
+    if not cleaned:
+        raise ValueError(
+            "段落范围参数不能为空。正确用法示例: \"2-15\" 或 \"1,3,5-8\"（非负段落索引，逗号分隔，短横线表示范围）。"
+        )
     indices: set[int] = set()
-    for chunk in spec.split(","):
+    for chunk in cleaned.split(","):
         chunk = chunk.strip()
         if not chunk:
-            continue
-        if "-" in chunk:
-            a_str, b_str = chunk.split("-", 1)
-            a, b = int(a_str.strip()), int(b_str.strip())
+            raise ValueError(
+                f"段落范围参数格式无效: {spec!r}（存在空片段）。正确用法示例: \"2-15\" 或 \"1,3,5-8\"。"
+            )
+        m_single = re.fullmatch(r"(\d+)", chunk)
+        m_range = re.fullmatch(r"(\d+)\s*-\s*(\d+)", chunk)
+        if m_single:
+            indices.add(int(m_single.group(1)))
+        elif m_range:
+            a, b = int(m_range.group(1)), int(m_range.group(2))
             if b < a:
                 a, b = b, a
             indices.update(range(a, b + 1))
         else:
-            indices.add(int(chunk))
+            raise ValueError(
+                f"段落范围参数格式无效: {spec!r}（非法片段 {chunk!r}）。"
+                "正确用法示例: \"2-15\" 或 \"1,3,5-8\"（仅支持非负整数及闭区间范围）。"
+            )
     return indices
 
 
 def extract_number_tokens(text: str) -> Counter[str]:
+    """提取正文数据数值，排除章节编号、图/表编号与 [n] 引用编号（#9）。"""
     cleaned = SECTION_NUM_PREFIX_RE.sub("", text)
+    cleaned = REF_LIST_PREFIX_RE.sub("", cleaned)
+    cleaned = INLINE_CITATION_NUM_RE.sub(" ", cleaned)
+    cleaned = FIG_TBL_NUM_TOKEN_RE.sub(" ", cleaned)
     tokens = [re.sub(r"\s+", "", m.group(0)).lower() for m in NUMBER_TOKEN_RE.finditer(cleaned)]
     return Counter(tokens)
 
@@ -532,6 +641,10 @@ def inspect_docx(path: Path) -> dict[str, Any]:
                                     }
                                 )
 
+        default_locked = detect_default_locked_paragraphs(paragraphs)
+        for p in paragraphs:
+            p["default_locked"] = default_locked.get(p["index"], "")
+
         body_sect_pr = 1 if body.find(f"{W}sectPr") is not None else 0
         sections_count = sect_pr_in_paragraphs + body_sect_pr
         non_empty_paragraphs = sum(1 for p in paragraphs if p["char_count"] > 0)
@@ -561,6 +674,7 @@ def inspect_docx(path: Path) -> dict[str, Any]:
                 "cjk_chars": cjk_chars,
                 "figure_captions_count": len(fig_tbl_audit["figure_captions"]),
                 "table_captions_count": len(fig_tbl_audit["table_captions"]),
+                "default_locked_count": len(default_locked),
             },
             "figure_table_audit": fig_tbl_audit,
             "headings": headings,
@@ -582,6 +696,7 @@ def scan_docx(
     consecutive_opener_streak: list[int] = []
     scanned_count = 0
     total_risk_score = 0.0
+    mild_transitions_ignored = 0
     in_references_section = False
 
     def flush_opener_streak() -> None:
@@ -609,18 +724,49 @@ def scan_docx(
         idx = p["index"]
         text = p["text"].strip()
 
-        if p["is_heading"] and re.search(r"^(?:参考文献|References?)$", text, re.IGNORECASE):
+        if p["is_heading"] and REF_SECTION_HEADING_RE.fullmatch(text):
             in_references_section = True
             flush_opener_streak()
             continue
-        if in_references_section and p["is_heading"] and not re.search(r"参考文献", text):
+        if in_references_section and p["is_heading"] and not REF_SECTION_HEADING_RE.fullmatch(text):
             in_references_section = False
 
         if selected_indices is not None and idx not in selected_indices:
             continue
         if not text:
             continue
+
+        # 参考文献区跳过常规 AI 文风规则，但仍检查残留占位符硬红线（#15）
         if in_references_section and selected_indices is None:
+            ph_matches = list(PLACEHOLDER_RESIDUE_RE.finditer(text))
+            if ph_matches:
+                cnt = len(ph_matches)
+                rule_totals["E4_placeholder_residue"] += cnt
+                hard_violations["E4_placeholder_residue"] += cnt
+                risk = 5.0 * min(cnt, 3)
+                total_risk_score += risk
+                paragraph_reports.append(
+                    {
+                        "id": p["id"],
+                        "index": idx,
+                        "style": p["style"],
+                        "char_count": p["char_count"],
+                        "protected_nodes": p["protected_nodes"],
+                        "has_sect_pr": p["has_sect_pr"],
+                        "risk_score": round(risk, 2),
+                        "preview": text[:90] + ("…" if len(text) > 90 else ""),
+                        "hits": [
+                            {
+                                "code": "E4_placeholder_residue",
+                                "category": "E.标点与残渣",
+                                "label": "残留未完成占位符或待核验标记（硬红线）",
+                                "hard": True,
+                                "count": cnt,
+                                "samples": [m.group(0).strip()[:40] for m in ph_matches[:3]],
+                            }
+                        ],
+                    }
+                )
             continue
 
         scanned_count += 1
@@ -654,6 +800,33 @@ def scan_docx(
                     "samples": [m.group(0).strip()[:40] for m in matches[:3]],
                 }
             )
+
+        # 温和学术连接词：仅在与其它规则组合命中或同段 ≥2 次时才计入，避免单一正常用语误报（#23）
+        if not p["is_heading"]:
+            mild_matches = list(MILD_ACADEMIC_TRANSITION_RE.finditer(masked_text))
+            if mild_matches:
+                if hits or len(mild_matches) >= 2:
+                    cnt = len(mild_matches)
+                    rule_totals["A2_formulaic_closer"] += cnt
+                    risk += 1.5 * min(cnt, 2)
+                    existing_a2 = next((h for h in hits if h["code"] == "A2_formulaic_closer"), None)
+                    new_samples = [m.group(0).strip()[:40] for m in mild_matches[:3]]
+                    if existing_a2:
+                        existing_a2["count"] += cnt
+                        existing_a2["samples"] = (existing_a2["samples"] + new_samples)[:3]
+                    else:
+                        hits.append(
+                            {
+                                "code": "A2_formulaic_closer",
+                                "category": "A.学术结构",
+                                "label": "组合套路总结/过渡词",
+                                "hard": False,
+                                "count": cnt,
+                                "samples": new_samples,
+                            }
+                        )
+                else:
+                    mild_transitions_ignored += 1
 
         if not p["is_heading"] and p["bold_runs"] >= 3:
             rule_totals["E2_excessive_bold"] += 1
@@ -726,12 +899,189 @@ def scan_docx(
             "total_risk_score": round(total_risk_score, 2),
             "hits_per_1k_cjk": round(sum(rule_totals.values()) / cjk_k, 2),
             "hard_violations": dict(hard_violations),
+            "mild_transitions_ignored": mild_transitions_ignored,
             "note": "本报告仅标记可定位的字面/结构线索，不替代语义判断，不作为作者身份鉴定依据。",
         },
         "rule_totals": dict(rule_totals),
         "flagged_paragraphs": paragraph_reports,
         "table_hits": table_hits,
     }
+
+
+def _align_and_diff_paragraphs(
+    orig_ps: list[dict[str, Any]],
+    rev_ps: list[dict[str, Any]],
+    allowed_indices: set[int] | None,
+    default_locked: dict[int, str],
+) -> dict[str, Any]:
+    """基于内容对齐（SequenceMatcher）比对原稿与终稿段落，避免增删段引发级联误报（#8, #17）。"""
+    orig_texts = [p["text"] for p in orig_ps]
+    rev_texts = [p["text"] for p in rev_ps]
+    matcher = difflib.SequenceMatcher(None, orig_texts, rev_texts, autojunk=False)
+
+    modified: list[str] = []
+    inserted: list[str] = []
+    deleted: list[str] = []
+    changed_paragraphs: list[str] = []
+    locked_violations: list[str] = []
+    protected_node_losses: list[str] = []
+
+    def check_orig_locked(i: int, action: str) -> None:
+        pid = orig_ps[i]["id"]
+        if allowed_indices is not None:
+            if i not in allowed_indices:
+                locked_violations.append(f"{pid}({action})")
+        elif i in default_locked:
+            locked_violations.append(f"{pid}({default_locked[i]}:{action})")
+
+    def check_insert_locked(insert_pos: int, rev_id: str) -> None:
+        if allowed_indices is not None:
+            if insert_pos not in allowed_indices and (insert_pos - 1) not in allowed_indices:
+                locked_violations.append(f"+{rev_id}(越界插入)")
+        else:
+            # 未传白名单时，仅阻断插入到锁定节内部（封面前/参考文献内部/致谢内部）
+            if insert_pos == 0 and 0 in default_locked:
+                locked_violations.append(f"+{rev_id}(插入至{default_locked[0]}前)")
+            elif (
+                insert_pos - 1 in default_locked
+                and insert_pos in default_locked
+                and default_locked[insert_pos - 1] == default_locked[insert_pos]
+            ):
+                locked_violations.append(f"+{rev_id}(插入至{default_locked[insert_pos]}内部)")
+
+    def check_pair_protection(op: dict[str, Any], rp: dict[str, Any]) -> None:
+        missing_nodes = set(op["protected_nodes"]) - set(rp["protected_nodes"])
+        if missing_nodes:
+            protected_node_losses.append(f"{op['id']} 丢失受保护节点 {sorted(missing_nodes)}")
+        if op["has_sect_pr"] and not rp["has_sect_pr"]:
+            protected_node_losses.append(f"{op['id']} 丢失段落内嵌分节符 w:sectPr")
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            for offset in range(i2 - i1):
+                check_pair_protection(orig_ps[i1 + offset], rev_ps[j1 + offset])
+        elif tag == "insert":
+            for j in range(j1, j2):
+                rid = rev_ps[j]["id"]
+                inserted.append(f"+rev:{rid}")
+                changed_paragraphs.append(f"+rev:{rid}")
+                check_insert_locked(i1, rid)
+        elif tag == "delete":
+            for i in range(i1, i2):
+                op = orig_ps[i]
+                deleted.append(op["id"])
+                changed_paragraphs.append(op["id"])
+                check_orig_locked(i, "删除")
+                if op["protected_nodes"]:
+                    protected_node_losses.append(f"{op['id']} 随段删除丢失受保护节点 {op['protected_nodes']}")
+                if op["has_sect_pr"]:
+                    protected_node_losses.append(f"{op['id']} 随段删除丢失段落内嵌分节符 w:sectPr")
+        elif tag == "replace":
+            o_idxs = list(range(i1, i2))
+            r_idxs = list(range(j1, j2))
+            if len(o_idxs) == len(r_idxs):
+                for i, j in zip(o_idxs, r_idxs):
+                    op, rp = orig_ps[i], rev_ps[j]
+                    modified.append(op["id"])
+                    changed_paragraphs.append(op["id"])
+                    check_orig_locked(i, "修改")
+                    check_pair_protection(op, rp)
+            else:
+                # 局部不等长替换：按文本相似度贪心配对，避免多出段落误连
+                scores: list[tuple[float, int, int]] = []
+                for i in o_idxs:
+                    for j in r_idxs:
+                        ratio = difflib.SequenceMatcher(None, orig_ps[i]["text"], rev_ps[j]["text"]).ratio()
+                        scores.append((ratio, i, j))
+                scores.sort(key=lambda x: (-x[0], x[1], x[2]))
+                matched_o: set[int] = set()
+                matched_r: set[int] = set()
+                pairs: list[tuple[int, int]] = []
+                for _, i, j in scores:
+                    if i not in matched_o and j not in matched_r:
+                        matched_o.add(i)
+                        matched_r.add(j)
+                        pairs.append((i, j))
+                for i, j in sorted(pairs):
+                    op, rp = orig_ps[i], rev_ps[j]
+                    modified.append(op["id"])
+                    changed_paragraphs.append(op["id"])
+                    check_orig_locked(i, "修改")
+                    check_pair_protection(op, rp)
+                for i in o_idxs:
+                    if i not in matched_o:
+                        op = orig_ps[i]
+                        deleted.append(op["id"])
+                        changed_paragraphs.append(op["id"])
+                        check_orig_locked(i, "删除")
+                        if op["protected_nodes"]:
+                            protected_node_losses.append(f"{op['id']} 随段删除丢失受保护节点 {op['protected_nodes']}")
+                        if op["has_sect_pr"]:
+                            protected_node_losses.append(f"{op['id']} 随段删除丢失段落内嵌分节符 w:sectPr")
+                for j in r_idxs:
+                    if j not in matched_r:
+                        rid = rev_ps[j]["id"]
+                        inserted.append(f"+rev:{rid}")
+                        changed_paragraphs.append(f"+rev:{rid}")
+                        check_insert_locked(i1, rid)
+
+    return {
+        "changed_paragraphs": changed_paragraphs,
+        "modified": modified,
+        "inserted": inserted,
+        "deleted": deleted,
+        "locked_violations": locked_violations,
+        "protected_node_losses": protected_node_losses,
+    }
+
+
+def _diff_table_cells(
+    orig_tps: list[dict[str, Any]],
+    rev_tps: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    orig_map = {tp["id"]: tp["text"] for tp in orig_tps}
+    rev_map = {tp["id"]: tp["text"] for tp in rev_tps}
+    diffs: list[dict[str, str]] = []
+    for cid in sorted(set(orig_map) | set(rev_map)):
+        o_txt = orig_map.get(cid)
+        r_txt = rev_map.get(cid)
+        if o_txt != r_txt:
+            diffs.append(
+                {
+                    "id": cid,
+                    "before": (o_txt or "")[:60],
+                    "after": (r_txt or "")[:60],
+                }
+            )
+    return diffs
+
+
+def _load_before_scan(before_json_path: Path | None, orig_path: Path, allowed_indices: set[int] | None) -> dict[str, Any]:
+    """加载改前基线快照；若用户显式传入 --before 但缺失或损坏，立即报错（#21）。"""
+    if before_json_path is None:
+        return scan_docx(orig_path, selected_indices=allowed_indices)
+    if not before_json_path.is_file():
+        raise FileNotFoundError(f"基线快照文件不存在（--before）: {before_json_path}")
+    try:
+        data = json.loads(before_json_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"基线快照文件损坏或非合法 JSON（--before）: {before_json_path} ({exc})") from exc
+    if not isinstance(data, dict) or "scan_meta" not in data or "rule_totals" not in data:
+        raise ValueError(f"基线快照文件缺少 scan_meta/rule_totals 字段（--before）: {before_json_path}")
+    return data
+
+
+def _scan_all_placeholders(rev_info: dict[str, Any]) -> list[dict[str, Any]]:
+    hits: list[dict[str, Any]] = []
+    for p in rev_info["paragraphs"]:
+        ms = [m.group(0).strip() for m in PLACEHOLDER_RESIDUE_RE.finditer(p["text"])]
+        if ms:
+            hits.append({"id": p["id"], "samples": ms[:5]})
+    for tp in rev_info["table_paragraphs"]:
+        ms = [m.group(0).strip() for m in PLACEHOLDER_RESIDUE_RE.finditer(tp["text"])]
+        if ms:
+            hits.append({"id": tp["id"], "samples": ms[:5]})
+    return hits
 
 
 def verify_docx(
@@ -744,10 +1094,7 @@ def verify_docx(
     orig_info = inspect_docx(orig_path)
     rev_info = inspect_docx(rev_path)
 
-    if before_json_path and before_json_path.is_file():
-        before_scan = json.loads(before_json_path.read_text(encoding="utf-8"))
-    else:
-        before_scan = scan_docx(orig_path, selected_indices=allowed_indices)
+    before_scan = _load_before_scan(before_json_path, orig_path, allowed_indices)
     after_scan = scan_docx(rev_path, selected_indices=allowed_indices)
 
     os_sum = orig_info["summary"]
@@ -777,27 +1124,21 @@ def verify_docx(
             f"顶层段落总数变化: 原稿 {os_sum['paragraphs_total']} -> 终稿 {rv_sum['paragraphs_total']}"
         )
 
-    changed_paragraphs: list[str] = []
-    locked_violations: list[str] = []
-    protected_node_losses: list[str] = []
+    default_locked = detect_default_locked_paragraphs(orig_info["paragraphs"])
+    align_diff = _align_and_diff_paragraphs(
+        orig_info["paragraphs"],
+        rev_info["paragraphs"],
+        allowed_indices=allowed_indices,
+        default_locked=default_locked,
+    )
+    changed_paragraphs = align_diff["changed_paragraphs"]
+    if align_diff["locked_violations"]:
+        structure_failures.append(f"越界修改了锁定段落: {', '.join(align_diff['locked_violations'][:12])}")
+    structure_failures.extend(align_diff["protected_node_losses"])
 
-    min_len = min(len(orig_info["paragraphs"]), len(rev_info["paragraphs"]))
-    for i in range(min_len):
-        op = orig_info["paragraphs"][i]
-        rp = rev_info["paragraphs"][i]
-        if op["text"] != rp["text"]:
-            changed_paragraphs.append(op["id"])
-            if allowed_indices is not None and i not in allowed_indices:
-                locked_violations.append(op["id"])
-        missing_nodes = set(op["protected_nodes"]) - set(rp["protected_nodes"])
-        if missing_nodes:
-            protected_node_losses.append(f"{op['id']} 丢失受保护节点 {sorted(missing_nodes)}")
-        if op["has_sect_pr"] and not rp["has_sect_pr"]:
-            protected_node_losses.append(f"{op['id']} 丢失段落内嵌分节符 w:sectPr")
-
-    if locked_violations:
-        structure_failures.append(f"越界修改了锁定段落: {', '.join(locked_violations[:10])}")
-    structure_failures.extend(protected_node_losses)
+    # 表格单元格变更定位（#14）
+    table_cell_diffs = _diff_table_cells(orig_info["table_paragraphs"], rev_info["table_paragraphs"])
+    changed_table_cells = [d["id"] for d in table_cell_diffs]
 
     hygiene_failures: list[str] = []
     if rv_sum["comments_count"] > 0:
@@ -806,7 +1147,16 @@ def verify_docx(
         hygiene_failures.append(
             f"终稿残留修订痕迹 {rv_sum['revisions_total']} 处（ins={rv_sum['revisions_ins_count']}, del={rv_sum['revisions_del_count']}）"
         )
+
+    # 全篇残留占位符硬拦截并精确定位段落/单元格（#15）
+    placeholder_hits = _scan_all_placeholders(rev_info)
+    for ph in placeholder_hits:
+        hygiene_failures.append(f"终稿残留未完成占位符/待核验标记于 {ph['id']}: {' / '.join(ph['samples'])}")
+
+    # 其他硬红线（Markdown / 对话残渣）
     for code, cnt in after_scan["scan_meta"]["hard_violations"].items():
+        if code == "E4_placeholder_residue":
+            continue
         if cnt > 0:
             hygiene_failures.append(f"终稿命中硬红线 {code}: {cnt} 处")
 
@@ -830,7 +1180,7 @@ def verify_docx(
         if added_nums:
             number_failures.append(f"终稿出现原稿不存在的新增数值（严防编造数据）: {dict(added_nums)}")
 
-    # 图表编号与引用一致性校验（检查终稿是否新增或遗留图表断链/重号/跳号）
+    # 图表编号与引用一致性校验
     ft_audit = rev_info["figure_table_audit"]
     caption_failures = list(ft_audit["issues"])
     structure_warnings.extend(ft_audit["warnings"])
@@ -852,6 +1202,15 @@ def verify_docx(
         "revised": str(rev_path),
         "changed_paragraphs_count": len(changed_paragraphs),
         "changed_paragraphs": changed_paragraphs,
+        "paragraph_diff": {
+            "modified": align_diff["modified"],
+            "inserted": align_diff["inserted"],
+            "deleted": align_diff["deleted"],
+        },
+        "changed_table_cells_count": len(changed_table_cells),
+        "changed_table_cells": changed_table_cells,
+        "table_cell_diffs": table_cell_diffs,
+        "placeholder_hits": placeholder_hits,
         "checks": {
             "structure_zero_loss": len(structure_failures) == 0,
             "hygiene_clean": len(hygiene_failures) == 0,
@@ -886,7 +1245,7 @@ def _print_inspect_report(data: dict[str, Any], preview_limit: int) -> None:
     print(f"=== DOCX 只读结构体检: {Path(data['file']).name} ===")
     print(
         f"分节: {s['sections_count']} | 页眉: {len(s['headers'])} | 页脚: {len(s['footers'])} | "
-        f"页码域: {s['page_number_fields']}"
+        f"页码域: {s['page_number_fields']} | 默认锁定段: {s['default_locked_count']}"
     )
     print(
         f"顶层段落: {s['paragraphs_total']}（非空 {s['paragraphs_non_empty']}）| "
@@ -911,6 +1270,8 @@ def _print_inspect_report(data: dict[str, Any], preview_limit: int) -> None:
         if p["char_count"] == 0:
             continue
         flags = []
+        if p.get("default_locked"):
+            flags.append(f"锁定:{p['default_locked']}")
         if p["has_sect_pr"]:
             flags.append("含分节符")
         if p["protected_nodes"]:
@@ -950,7 +1311,12 @@ def _print_scan_report(data: dict[str, Any], top_n: int) -> None:
 def _print_verify_report(data: dict[str, Any]) -> None:
     status = "PASS（验收通过）" if data["passed"] else "FAIL（存在阻断项）"
     print(f"=== DOCX 改后双验收报告: {status} ===")
-    print(f"实际变动段落: {data['changed_paragraphs_count']} 段 {data['changed_paragraphs'][:12]}")
+    p_line = f"实际变动段落: {data['changed_paragraphs_count']} 段 {data['changed_paragraphs'][:12]}"
+    if data["changed_table_cells_count"] > 0:
+        p_line += f" | 变动表格单元格: {data['changed_table_cells_count']} 处 {data['changed_table_cells'][:12]}"
+    print(p_line)
+    for td in data.get("table_cell_diffs", [])[:5]:
+        print(f"  [表格变动] {td['id']}: {td['before']!r} -> {td['after']!r}")
     c = data["checks"]
     print(
         f"核验项 -> 结构零破坏: {'OK' if c['structure_zero_loss'] else 'FAIL'} | "
@@ -975,25 +1341,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_ins = sub.add_parser("inspect", help="只读体检 .docx 结构、保护节点、图表题注与段落索引")
+    p_ins = sub.add_parser("inspect", help="只读体检 .docx 结构、保护节点、默认锁定段、图表题注与段落索引")
     p_ins.add_argument("file", type=Path)
     p_ins.add_argument("--preview", type=int, default=20)
     p_ins.add_argument("--out", type=Path, default=None, help="完整明细落盘 JSON 路径")
     p_ins.add_argument("--json", action="store_true")
 
-    p_scan = sub.add_parser("scan", help="逐段扫描可定位的 AI 写作痕迹与排版硬指标")
+    p_scan = sub.add_parser("scan", help="逐段扫描可定位的 AI 写作痕迹、占位符与排版硬指标")
     p_scan.add_argument("file", type=Path)
-    p_scan.add_argument("--paragraphs", type=str, default=None)
+    p_scan.add_argument("--paragraphs", type=str, default=None, help='段落范围白名单，如 "2-15" 或 "1,3,5-8"')
     p_scan.add_argument("--include-tables", action="store_true")
     p_scan.add_argument("--top", type=int, default=12)
     p_scan.add_argument("--out", type=Path, default=None, help="完整快照落盘 JSON 路径")
     p_scan.add_argument("--json", action="store_true")
 
-    p_ver = sub.add_parser("verify", help="比对原稿与终稿：结构 + 锁定段 + 洁净 + 数字守恒 + 图表引用 + AI 痕迹")
+    p_ver = sub.add_parser("verify", help="比对原稿与终稿：内容对齐 + 锁定段 + 占位符/洁净 + 数字守恒 + 图表引用 + AI 痕迹")
     p_ver.add_argument("original", type=Path)
     p_ver.add_argument("revised", type=Path)
-    p_ver.add_argument("--before", type=Path, default=None)
-    p_ver.add_argument("--allowed-paragraphs", type=str, default=None)
+    p_ver.add_argument("--before", type=Path, default=None, help="改前 scan 输出 JSON 基线（缺失或损坏将报错）")
+    p_ver.add_argument("--allowed-paragraphs", type=str, default=None, help='显式放行段落范围，如 "2-15" 或 "1,3,5-8"')
     p_ver.add_argument("--allow-number-changes", action="store_true")
     p_ver.add_argument("--out", type=Path, default=None, help="完整验收报告落盘 JSON 路径")
     p_ver.add_argument("--json", action="store_true")

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
 paper-os 脚本 profile_data.py 单元测试（纯标准库）。
-覆盖：UTF-8-BOM 与 GB18030 中文 CSV 读取、描述统计/异常值/相关性、小样本拦截、高分类数告警与 --out 落盘。
+覆盖：UTF-8-BOM / GB18030 / UTF-16、分号/制表符嗅探、XLSX 解析与损坏拦截、重复表头、
+空/全缺失拦截、Likert 数值与文本量表、问卷星元数据排除与 IP 隐私提醒、常量列、问卷质量检测、
+--group 不存在报错与 120 份模拟问卷综合回归。
 """
 
 from __future__ import annotations
@@ -12,7 +14,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE_PY = ROOT / "skills" / "paper-os" / "scripts" / "profile_data.py"
@@ -26,6 +30,70 @@ def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
     )
+
+
+def _col_letter(idx: int) -> str:
+    res = ""
+    n = idx + 1
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        res = chr(65 + rem) + res
+    return res
+
+
+def build_minimal_xlsx(path: Path, rows: list[list[object]]) -> None:
+    """用纯标准库构造最小合法 .xlsx（含 sharedStrings + sheet1）。"""
+    strings: list[str] = []
+    str_idx: dict[str, int] = {}
+
+    def intern(s: str) -> int:
+        if s not in str_idx:
+            str_idx[s] = len(strings)
+            strings.append(s)
+        return str_idx[s]
+
+    row_xmls: list[str] = []
+    for r_i, row in enumerate(rows, 1):
+        cells: list[str] = []
+        for c_i, val in enumerate(row):
+            if val is None or val == "":
+                continue
+            ref = f"{_col_letter(c_i)}{r_i}"
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                cells.append(f'<c r="{ref}"><v>{val}</v></c>')
+            else:
+                si = intern(str(val))
+                cells.append(f'<c r="{ref}" t="s"><v>{si}</v></c>')
+        row_xmls.append(f'<row r="{r_i}">{"".join(cells)}</row>')
+
+    si_xml = "".join(f"<si><t>{escape(s)}</t></si>" for s in strings)
+    shared_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        f'count="{len(strings)}" uniqueCount="{len(strings)}">{si_xml}</sst>'
+    )
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(row_xmls)}</sheetData></worksheet>'
+    )
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+        'Target="worksheets/sheet1.xml"/></Relationships>'
+    )
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", rels_xml)
+        zf.writestr("xl/sharedStrings.xml", shared_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
 
 
 class TestProfileData(unittest.TestCase):
@@ -69,8 +137,9 @@ class TestProfileData(unittest.TestCase):
         joined_warns = " ".join(data["warnings"])
         self.assertIn("主动拦截", joined_warns)
         self.assertIn("离群点", joined_warns)
-        # 耗时与满意度负相关
+        # 耗时与满意度负相关，且附带实算 p_value（#13）
         self.assertTrue(any(c["pearson_r"] < -0.7 for c in data["correlations"]))
+        self.assertTrue(all("p_value" in c for c in data["correlations"]))
 
     def test_date_series_and_high_cardinality_warning(self) -> None:
         rows = ["日期,城市,指标"]
@@ -86,6 +155,221 @@ class TestProfileData(unittest.TestCase):
         self.assertIn("日期", data["date_cols"])
         self.assertTrue(any("折线图" in r for r in data["recommendations"]))
         self.assertTrue(any(">8" in w for w in data["warnings"]))
+
+    # --- Issue #1: xlsx 解析与损坏二进制拦截 ---
+    def test_xlsx_input_parsed_and_corrupt_binary_rejected(self) -> None:
+        xlsx_path = self.tmp_dir / "survey.xlsx"
+        build_minimal_xlsx(
+            xlsx_path,
+            [
+                ["分组", "得分", "满意度"],
+                ["A组", 82.5, 4],
+                ["A组", 85.0, 5],
+                ["B组", 71.0, 3],
+                ["B组", 74.5, 4],
+            ],
+        )
+        res = run_cli(str(xlsx_path), "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["encoding"], "xlsx")
+        self.assertEqual(data["rows"], 4)
+        self.assertEqual(data["cols"], 3)
+        self.assertEqual([c["name"] for c in data["columns"]], ["分组", "得分", "满意度"])
+
+        # 非法 zip 伪装成 xlsx 或 .xls 二进制必须报错退出非零
+        bad_xlsx = self.tmp_dir / "broken.xlsx"
+        bad_xlsx.write_bytes(b"PK\x03\x04NOT_A_VALID_WORKBOOK_CONTENT\x00\x01\x02")
+        bad_res = run_cli(str(bad_xlsx))
+        self.assertNotEqual(bad_res.returncode, 0)
+        self.assertIn("ERROR", bad_res.stderr)
+
+    # --- Issue #4: 重复表头区分并告警 ---
+    def test_duplicate_headers_disambiguated_with_warning(self) -> None:
+        csv_path = self.tmp_dir / "dup_headers.csv"
+        csv_path.write_text(
+            "满意度,满意度\n4,5\n3,4\n5,5\n",
+            encoding="utf-8",
+        )
+        res = run_cli(str(csv_path), "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["cols"], 2)
+        names = [c["name"] for c in data["columns"]]
+        self.assertEqual(len(set(names)), 2)
+        means = [c["stats"]["mean"] for c in data["columns"]]
+        self.assertAlmostEqual(means[0], 4.0, places=3)
+        self.assertAlmostEqual(means[1], 4.6667, places=3)
+        self.assertTrue(any("重复表头" in w for w in data["warnings"]))
+
+    # --- Issue #5: 空文件/仅表头/全缺失报错返回非零 ---
+    def test_empty_header_only_and_all_missing_rejected(self) -> None:
+        empty = self.tmp_dir / "empty.csv"
+        empty.write_text("", encoding="utf-8")
+        self.assertNotEqual(run_cli(str(empty)).returncode, 0)
+
+        header_only = self.tmp_dir / "header_only.csv"
+        header_only.write_text("分组,得分\n", encoding="utf-8")
+        self.assertNotEqual(run_cli(str(header_only)).returncode, 0)
+
+        all_missing = self.tmp_dir / "all_missing.csv"
+        all_missing.write_text("分组,得分\nNA,--\n,缺失\n", encoding="utf-8")
+        r_miss = run_cli(str(all_missing))
+        self.assertNotEqual(r_miss.returncode, 0)
+
+    # --- Issue #6: Likert 数值/文本量表不报 IQR 离群并自动编码 ---
+    def test_likert_numeric_and_text_scales(self) -> None:
+        rows = ["Q1_满意,Q2_态度"]
+        # 多数为 3/4，少量 1 和 5：若当连续变量 IQR=0 或很小会误报离群点
+        vals = [
+            (3, "一般"), (4, "满意"), (3, "一般"), (4, "满意"), (4, "满意"),
+            (3, "一般"), (4, "满意"), (4, "满意"), (3, "一般"), (4, "满意"),
+            (1, "非常不满意"), (5, "非常满意"), (1, "非常不满意"), (5, "非常满意"),
+        ]
+        for a, b in vals:
+            rows.append(f"{a},{b}")
+        csv_path = self.tmp_dir / "likert.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+        res = run_cli(str(csv_path), "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        cols = {c["name"]: c for c in data["columns"]}
+        self.assertEqual(cols["Q1_满意"]["type"], "likert")
+        self.assertIn("distribution", cols["Q1_满意"])
+        self.assertEqual(cols["Q2_态度"]["type"], "likert_text")
+        self.assertIn("encoded_stats", cols["Q2_态度"])
+        self.assertIn("distribution", cols["Q2_态度"])
+        # 不能误报 IQR 离群点
+        joined_warns = " ".join(data["warnings"])
+        self.assertNotIn("离群点", joined_warns)
+
+    # --- Issue #7: 问卷星元数据排除 + IP 隐私提醒 ---
+    def test_wjx_metadata_excluded_and_ip_privacy_warning(self) -> None:
+        ip_sample = ".".join(["198", "51", "100", "23"])
+        rows = ["序号,提交答卷时间,所用时间,来源,来自IP,性别,年龄,月消费"]
+        for i in range(1, 16):
+            g = "男" if i % 2 == 0 else "女"
+            age = 20 + (i % 8)
+            spend = 1200 + i * 50
+            rows.append(f"{i},2026/12/24 10:{i:02d}:05,65秒,微信,{ip_sample},{g},{age},{spend}")
+        csv_path = self.tmp_dir / "wjx_meta.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+        res = run_cli(str(csv_path), "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        cols = {c["name"]: c for c in data["columns"]}
+        self.assertIn(cols["序号"]["type"], {"id_like", "metadata"})
+        self.assertEqual(cols["提交答卷时间"]["type"], "metadata")
+        self.assertEqual(cols["所用时间"]["type"], "metadata")
+        self.assertEqual(cols["来源"]["type"], "metadata")
+        self.assertEqual(cols["来自IP"]["type"], "metadata")
+        # 元数据不能污染分析列和选图建议
+        for meta_col in ("序号", "提交答卷时间", "所用时间", "来源", "来自IP"):
+            self.assertNotIn(meta_col, data["numeric_cols"])
+            self.assertNotIn(meta_col, data["categorical_cols"])
+        joined_recs = " ".join(data["recommendations"])
+        self.assertNotIn("所用时间", joined_recs)
+        self.assertNotIn("来源", joined_recs)
+        # 来自IP 必须单独发隐私警告
+        joined_warns = " ".join(data["warnings"])
+        self.assertIn("来自IP", joined_warns)
+        self.assertTrue("隐私" in joined_warns or "脱敏" in joined_warns)
+
+    # --- Issue #13 & #18: 常量列零方差警告 + 秒填/直线作答/重复答卷 + 不推荐热力图 ---
+    def test_quality_checks_straightlining_short_duration_and_constant_cols(self) -> None:
+        rows = ["序号,所用时间,Q1,Q2,Q3,Q4,Q5"]
+        for i in range(1, 31):
+            rows.append(f"{i},12秒,3,3,3,3,3")
+        csv_path = self.tmp_dir / "straightline.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+        res = run_cli(str(csv_path), "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        joined_warns = " ".join(data["warnings"])
+        self.assertIn("零方差", joined_warns)
+        self.assertIn("直线作答", joined_warns)
+        self.assertIn("时长", joined_warns)
+        self.assertIn("重复", joined_warns)
+        # 常量列不能进相关矩阵，也不能推荐相关性热力图
+        self.assertEqual(data["correlations"], [])
+        self.assertFalse(any("热力图" in r for r in data["recommendations"]))
+        self.assertEqual(data["quality_checks"]["straight_lining"]["count"], 30)
+        self.assertEqual(data["quality_checks"]["short_duration"]["count"], 30)
+
+    # --- Issue #19: 分号 CSV + UTF-16 BOM + 单列未切开拦截 ---
+    def test_semicolon_csv_utf16_bom_and_suspicious_single_col(self) -> None:
+        semi_path = self.tmp_dir / "semi.csv"
+        semi_path.write_text("分组;得分;指标\nA;85;12\nA;88;14\nB;70;9\nB;73;11\n", encoding="utf-8")
+        r_semi = run_cli(str(semi_path), "--json")
+        self.assertEqual(r_semi.returncode, 0, r_semi.stderr)
+        d_semi = json.loads(r_semi.stdout)
+        self.assertEqual(d_semi["cols"], 3)
+        self.assertEqual([c["name"] for c in d_semi["columns"]], ["分组", "得分", "指标"])
+
+        u16_path = self.tmp_dir / "utf16.csv"
+        u16_path.write_bytes("分组,得分\n甲,90\n乙,80\n甲,92\n乙,78\n".encode("utf-16"))
+        r_u16 = run_cli(str(u16_path), "--json")
+        self.assertEqual(r_u16.returncode, 0, r_u16.stderr)
+        d_u16 = json.loads(r_u16.stdout)
+        self.assertIn("utf-16", d_u16["encoding"])
+        self.assertEqual([c["name"] for c in d_u16["columns"]], ["分组", "得分"])
+
+        # 非标准分隔符导致单列且表头含分隔符字符，应报错退出
+        bad_delim = self.tmp_dir / "bad_delim.csv"
+        bad_delim.write_text("分组|得分\nA,1\nB;2\n", encoding="utf-8")
+        # 含不可解析控制字符的乱码列名应报错
+        garbled = self.tmp_dir / "garbled.csv"
+        garbled.write_bytes(b"\x80\x81\x82\x00\x01bad\n1\n2\n")
+        self.assertNotEqual(run_cli(str(garbled)).returncode, 0)
+
+    # --- Issue #20: --group 传入不存在列报错并列出可用列名 ---
+    def test_nonexistent_group_column_errors_with_available_columns(self) -> None:
+        csv_path = self.tmp_dir / "g.csv"
+        csv_path.write_text("分组,得分\nA,80\nB,90\n", encoding="utf-8")
+        res = run_cli(str(csv_path), "--group", "不存在列")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("不存在列", res.stderr)
+        self.assertIn("分组", res.stderr)
+        self.assertIn("得分", res.stderr)
+
+    # --- 综合 120 份模拟问卷回归 ---
+    def test_full_120_row_survey_regression(self) -> None:
+        ip_prefix = ".".join(["203", "0", "113"])
+        rows = ["序号,提交时间,所用时间,来源,来自IP,性别,年龄,Q1_体验,Q2_服务,Q3_态度文本,注意力题,满意度,满意度"]
+        text_scale = ["非常不满意", "不满意", "一般", "满意", "非常满意"]
+        for i in range(1, 121):
+            g = "男" if i % 2 == 0 else "女"
+            age = 99 if i == 5 else (20 + (i % 10))  # 1 个异常年龄 99
+            q1 = "" if i in (10, 20) else str((i % 5) + 1)
+            q2 = str(((i + 1) % 5) + 1)
+            q3 = text_scale[i % 5]
+            sat1 = str(((i % 5) + 1))
+            sat2 = str((((i + 2) % 5) + 1))
+            dur = "10秒" if i <= 3 else f"{70 + (i % 50)}秒"
+            rows.append(
+                f"{i},2026-12-24 09:{i % 60:02d}:12,{dur},微信,{ip_prefix}.{i % 250 + 1},{g},{age},{q1},{q2},{q3},3,{sat1},{sat2}"
+            )
+        csv_path = self.tmp_dir / "wjx_120.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8-sig")
+
+        res = run_cli(str(csv_path), "--group", "性别", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["rows"], 120)
+        cols = {c["name"]: c for c in data["columns"]}
+        # 年龄 99 必须检出离群
+        self.assertGreaterEqual(cols["年龄"]["stats"]["outliers_iqr"], 1)
+        # 注意力题常量列零方差警告
+        joined_warns = " ".join(data["warnings"])
+        self.assertIn("注意力题", joined_warns)
+        self.assertIn("零方差", joined_warns)
+        self.assertIn("来自IP", joined_warns)
+        self.assertIn("重复表头", joined_warns)
+        # 3 份 10 秒答卷被秒填检测捕获
+        self.assertEqual(data["quality_checks"]["short_duration"]["count"], 3)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 摘要输出（已核验条目自动生成规范 GB/T 7714-2015，未匹配 DOI 自动标记 `[待核验]` 并返回退出码 `2`）：
 ```text
 === DOI 核验摘要 (gbt7714) | 已核验 1/1 ===
-  [OK] [1] Jumper John, Evans Richard, Pritzel Alexander, et al. Highly accurate protein structure prediction with AlphaFold[J]. Nature, 2021, 596(7873): 583-589. DOI: 10.1038/s41586-021-03819-2.
+  [OK] [1] Jumper J, Evans R, Pritzel A, et al. Highly accurate protein structure prediction with AlphaFold[J]. Nature, 2021, 596(7873): 583-589. DOI: 10.1038/s41586-021-03819-2.
 ```
 
 ---

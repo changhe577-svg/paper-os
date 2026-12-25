@@ -159,8 +159,8 @@ class TestDocxAudit(unittest.TestCase):
         self.assertEqual(res.returncode, 0)
         ft = json.loads(res.stdout)["figure_table_audit"]
         joined = " ".join(ft["issues"])
-        self.assertIn("2", joined)  # 跳号缺失图 2
-        self.assertIn("9", joined)  # 悬空引用图 9
+        self.assertIn("2", joined)
+        self.assertIn("9", joined)
 
     def test_verify_pass_and_fail_enforcement(self) -> None:
         orig, rev = self._create_pair()
@@ -176,7 +176,6 @@ class TestDocxAudit(unittest.TestCase):
         self.assertTrue(ok_data["passed"])
         self.assertTrue(ok_data["checks"]["figure_table_refs_consistent"])
 
-        # 负样本：删页脚 + 越界改 P5 + 编造 99.8% + 引用不存在的图 9 + 残留 Markdown
         broken_body = """
         <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
         <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
@@ -200,6 +199,190 @@ class TestDocxAudit(unittest.TestCase):
         self.assertFalse(fd["checks"]["hygiene_clean"])
         self.assertFalse(fd["checks"]["number_conservation"])
         self.assertFalse(fd["checks"]["figure_table_refs_consistent"])
+
+    # --- Issue #8: 未传 --allowed-paragraphs 时默认锁定封面/标题/参考文献/致谢 ---
+    def test_default_locked_paragraphs_enforced_without_flag(self) -> None:
+        orig, rev = self._create_pair()
+        # 正常修改普通正文段，不传 --allowed-paragraphs 应 PASS
+        ok_no_flag = run_cli("verify", str(orig), str(rev), "--json")
+        self.assertEqual(ok_no_flag.returncode, 0, ok_no_flag.stdout)
+
+        # 未传 --allowed-paragraphs 时改动封面标题（P0）和参考文献文字（P8）必须 FAIL
+        tampered_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>被偷偷改过的封面题目</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>原材料价格短期剧烈波动时，中小制造企业优化了工单流程（详见表1），指标显示处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。重点结论已整理完毕。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 工单耗时统计对比</w:t></w:r></w:p>
+        <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
+        <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 李四. 被篡改的参考文献标题[J]. 管理评论, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        tampered = self.tmp_dir / "tampered_locked.docx"
+        build_sample_docx(tampered, tampered_body)
+        r_fail = run_cli("verify", str(orig), str(tampered), "--json")
+        self.assertEqual(r_fail.returncode, 2, r_fail.stdout)
+        data = json.loads(r_fail.stdout)
+        self.assertFalse(data["checks"]["structure_zero_loss"])
+        joined = " ".join(data["failures"])
+        self.assertIn("P0", joined)
+        self.assertIn("P8", joined)
+
+    # --- Issue #9: 数字守恒排除图号/表号/引用编号噪声 ---
+    def test_number_conservation_excludes_figure_table_and_citation_nums(self) -> None:
+        orig_body = """
+        <w:p><w:r><w:t>已有研究[1, 2]表明，样本量为 120 份，如图 1 与表 1 所示。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>图 1 分布图</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 汇总表</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        rev_body = """
+        <w:p><w:r><w:t>已有研究[1-3]表明，样本量为 200 份，如图 1、图 2 与表 1 所示。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>图 1 分布图</w:t></w:r></w:p>
+        <w:p><w:r><w:t>图 2 补充图</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 汇总表</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        orig = self.tmp_dir / "num_orig.docx"
+        rev = self.tmp_dir / "num_rev.docx"
+        build_sample_docx(orig, orig_body)
+        build_sample_docx(rev, rev_body)
+        r = run_cli("verify", str(orig), str(rev), "--json")
+        self.assertEqual(r.returncode, 2)
+        d = json.loads(r.stdout)
+        # 数字差异应只包含 120 与 200，不得把图 2 或引用 [3] 混入数字差异
+        self.assertEqual(d["number_diff"]["lost"], {"120": 1})
+        self.assertEqual(d["number_diff"]["added"], {"200": 1})
+
+    # --- Issue #14: 表格内容变动在报告中准确定位 ---
+    def test_verify_locates_table_cell_changes(self) -> None:
+        orig, _ = self._create_pair()
+        rev_tbl_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2099</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>原材料价格短期剧烈波动时，中小制造企业优化了工单流程（详见表1），指标显示处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。重点结论已整理完毕。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 工单耗时统计对比</w:t></w:r></w:p>
+        <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
+        <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 张三. 基于消费者感知价值理论的生鲜物流研究[J]. 管理评论, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        rev_tbl = self.tmp_dir / "rev_tbl.docx"
+        build_sample_docx(rev_tbl, rev_tbl_body)
+        r = run_cli("verify", str(orig), str(rev_tbl), "--json")
+        self.assertEqual(r.returncode, 2)
+        d = json.loads(r.stdout)
+        self.assertIn("T0R0C0P0", d["changed_table_cells"])
+        r_txt = run_cli("verify", str(orig), str(rev_tbl))
+        self.assertIn("T0R0C0P0", r_txt.stdout)
+
+    # --- Issue #15 (P0): 残留占位符【待填】/[待核验]/TODO/XXX 必须阻断 ---
+    def test_placeholder_residue_blocked_in_verify_and_scan(self) -> None:
+        orig_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>测试论文</w:t></w:r></w:p>
+        <w:p><w:r><w:t>本研究共收集有效样本若干份，结论参考相关文献。</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        rev_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>测试论文</w:t></w:r></w:p>
+        <w:p><w:r><w:t>样本量为【待填：有效问卷份数】，结论见文献[待核验]，后续补充 TODO 与 XXX。</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        orig = self.tmp_dir / "ph_orig.docx"
+        rev = self.tmp_dir / "ph_rev.docx"
+        build_sample_docx(orig, orig_body)
+        build_sample_docx(rev, rev_body)
+
+        r_scan = run_cli("scan", str(rev), "--json")
+        self.assertEqual(r_scan.returncode, 0)
+        sd = json.loads(r_scan.stdout)
+        self.assertGreaterEqual(sd["scan_meta"]["hard_violations"].get("E4_placeholder_residue", 0), 4)
+
+        r_ver = run_cli("verify", str(orig), str(rev), "--json")
+        self.assertEqual(r_ver.returncode, 2, r_ver.stdout)
+        vd = json.loads(r_ver.stdout)
+        self.assertFalse(vd["passed"])
+        self.assertFalse(vd["checks"]["hygiene_clean"])
+        joined = " ".join(vd["failures"])
+        self.assertIn("P1", joined)
+        self.assertTrue("待填" in joined or "占位" in joined)
+
+    # --- Issue #17: 插入/删除段落内容对齐，不误报后续全部段落变动 ---
+    def test_content_alignment_insert_paragraph_no_cascade_diff(self) -> None:
+        orig, rev = self._create_pair()
+        # 在 rev 的 P2（正文第 1 段）前插入 1 段无数字新段落
+        inserted_body = """
+        <w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr/></w:pPr><w:r><w:t>生鲜电商冷链履约优化研究</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>提交年份：2026</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1.1 实证结果分析</w:t></w:r></w:p>
+        <w:p><w:r><w:t>本节汇报样本的核心实证发现。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>如图 1 所示，2025 年该品类退货率由 8.4% 降至 5.1%，主要得益于冷链履约环节的响应提速；消费者在 2025 年的售后反馈也与消费者感知价值理论的判断吻合。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>原材料价格短期剧烈波动时，中小制造企业优化了工单流程（详见表1），指标显示处理耗时从 48 分钟降至 19 分钟，且满足显著性检验 (p &lt; 0.01)。重点结论已整理完毕。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>表 1 工单耗时统计对比</w:t></w:r></w:p>
+        <w:p><w:r><w:t>受访主管在访谈中明确表示：“综上所述，这套系统扮演着不可或缺的桥梁角色。”</w:t></w:r></w:p>
+        <w:p><w:r><w:drawing/></w:r><w:r><w:t>图 1 履约耗时分布</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>参考文献</w:t></w:r></w:p>
+        <w:p><w:r><w:t>[1] 张三. 基于消费者感知价值理论的生鲜物流研究[J]. 管理评论, 2024.</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        inserted = self.tmp_dir / "inserted.docx"
+        build_sample_docx(inserted, inserted_body)
+        # 用 rev 作为原稿，inserted 仅插入 1 段：必须只报 1 段变动，且不误报后续 drawing 丢失
+        r = run_cli("verify", str(rev), str(inserted), "--json")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        d = json.loads(r.stdout)
+        self.assertTrue(d["passed"])
+        self.assertEqual(d["changed_paragraphs_count"], 1)
+
+    # --- Issue #21: --before 缺失或损坏必须报错 ---
+    def test_missing_or_corrupt_before_json_errors(self) -> None:
+        orig, rev = self._create_pair()
+        r_miss = run_cli("verify", str(orig), str(rev), "--before", str(self.tmp_dir / "nope.json"))
+        self.assertEqual(r_miss.returncode, 1)
+        self.assertIn("ERROR", r_miss.stderr)
+
+        bad_json = self.tmp_dir / "bad.json"
+        bad_json.write_text("{not valid json", encoding="utf-8")
+        r_bad = run_cli("verify", str(orig), str(rev), "--before", str(bad_json))
+        self.assertEqual(r_bad.returncode, 1)
+        self.assertIn("ERROR", r_bad.stderr)
+
+    # --- Issue #23: 单一正常连接词不误报高风险 A2 ---
+    def test_scan_normal_academic_transition_no_false_high_risk(self) -> None:
+        body = """
+        <w:p><w:r><w:t>综上所述，前人研究已形成共识，后续实验将在此基础上展开检验。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>综上所述，该方案赋能业务并具有重要的战略意义。</w:t></w:r></w:p>
+        <w:p><w:r><w:t>受访者表示：“综上所述，这一改革具有重要的战略意义。”</w:t></w:r></w:p>
+        <w:sectPr/>
+        """
+        doc = self.tmp_dir / "transition.docx"
+        build_sample_docx(doc, body)
+        r = run_cli("scan", str(doc), "--json")
+        self.assertEqual(r.returncode, 0)
+        d = json.loads(r.stdout)
+        by_id = {p["id"]: p for p in d["flagged_paragraphs"]}
+        # P0 仅有单一正常连接词，不应误报为高分 A2（3.0）
+        if "P0" in by_id:
+            self.assertLess(by_id["P0"]["risk_score"], 2.0)
+        # P1 组合命中多个 AI 痕迹，应正常检出
+        self.assertIn("P1", by_id)
+        self.assertGreaterEqual(by_id["P1"]["risk_score"], 4.0)
+        # P2 引语内不误报
+        self.assertNotIn("P2", by_id)
+
+    # --- Issue #24: --allowed-paragraphs 非法规格给出友好用法提示 ---
+    def test_invalid_allowed_paragraphs_gives_friendly_usage_error(self) -> None:
+        orig, rev = self._create_pair()
+        r = run_cli("verify", str(orig), str(rev), "--allowed-paragraphs", "abc")
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("invalid literal for int()", r.stderr)
+        self.assertTrue("示例" in r.stderr or "用法" in r.stderr or "2-15" in r.stderr)
 
     def test_ooxml_stdlib_recipe_from_reference_doc(self) -> None:
         doc_text = OOXML_DOC.read_text(encoding="utf-8")
