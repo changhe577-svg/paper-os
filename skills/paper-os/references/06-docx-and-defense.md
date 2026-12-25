@@ -87,10 +87,10 @@ def patch_docx_paragraphs_stdlib(src_docx: str, dst_docx: str, replacements: dic
 ## 三、终稿自动化双验收与视觉抽查
 
 ```bash
-# 1. 结构零破坏 + 锁定段 + 终稿洁净 + 数字守恒 + 图表引用一致性 + AI 痕迹前后对比
+# 1. 结构零破坏 + 默认锁段（封面/标题/参考文献/致谢）+ 内容对齐 + 残留占位符硬拦截 + 数字守恒 + 图表引用 + AI 痕迹前后对比
 python scripts/docx_audit.py verify "<原稿.docx>" "<终稿.docx>" --before paper_workspace/before_audit.json
 
-# 2. 正文 [1] 引用与文末参考文献一致性离线核查
+# 2. 顺序编码 [1] 或 APA 著者-出版年引用与文末参考文献一致性离线核查
 python scripts/verify_refs.py audit-docx "<终稿.docx>"
 ```
 

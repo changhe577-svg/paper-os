@@ -2,9 +2,20 @@
 
 本文件记录 `paper-os`（Paper OS）的所有重要版本演进。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本规范。
 
-## [3.0.1] - 2026-12-25
+## [3.1.0] - 2026-12-25
 
-### 修复与加固（对应模拟试跑 Issue #1 全部 25 项清单）
+### 新增：问卷信度分析与中文知网题录离线导入（纯标准库，打通真实论文最后两处断点）
+- **`profile_data.py` 问卷信度（Cronbach's α / CITC）与维度均分聚合**：
+  - 新增 `--scale "维度名=Q1,Q2,Q3"`（支持重复多维度），按成列完整样本（与 SPSS 一致口径）计算各维度 **Cronbach's α**、信度评级、每题 **CITC（校正项总相关）**与**删题后 α**，自动预警疑似反向计分未转码题项，并输出维度合成均分统计及维度间 Pearson 相关矩阵与双侧 `p` 值；
+  - 未传 `--scale` 且含 ≥ 3 个非常量 Likert 列时自动计算全量表总体 Cronbach's α；
+  - 新增 `--sheet` 支持按工作表名称或 1-based 序号读取多工作表 `.xlsx`（不存在时列出全部可用工作表名并报错）。
+- **`verify_refs.py import-bib` 离线导入知网 CNKI / NoteExpress / Zotero 题录**：
+  - 支持零依赖解析 `.bib`（BibTeX）与 `.ris`（知网/NoteExpress/EndNote 通用，兼容 UTF-8 / BOM / GB18030 中文编码），解决中文无 DOI 期刊与学位论文核验断链；
+  - 自动按文献类型标识输出 `[J]` / `[M]` / `[D]` / `[C]` / `[EB/OL]`，执行题录字段完整性审计与题名+年份去重检测，一键输出 GB/T 7714-2015 / APA 7.0 / BibTeX 及 `--out *.json` 落盘。
+- **`docx_audit.py` / `verify_refs.py` 损坏 `.docx` 友好中文报错**：对非合法 Zip/OOXML 压缩包输出清晰中文错误提示。
+- **阶段手册与双语文档全同步**：更新 `references/01`、`references/03`、`references/06`（均远低于 160 行低上下文预算）及中英 README。
+
+### 修复与加固（对应模拟试跑 Issue #1 全部 25 项清单，经两轮复测 25/25 勾销）
 
 #### P0 核心防线修复
 - **`profile_data.py` 支持 `.xlsx` 与损坏二进制拦截（#1）**：检测 `PK` Zip / `.xls` 文件头，使用纯标准库 `zipfile + xml.etree.ElementTree` 直接解析 `.xlsx` 首个工作表（含共享字符串与 Excel 日期序列转换）；对损坏压缩包、旧版 `.xls` 与二进制文件直接报错并返回非零退出码，杜绝静默输出乱码。

@@ -182,7 +182,7 @@ def _extract_xlsx_date_style_indices(zf: zipfile.ZipFile) -> set[int]:
     return date_xf_indices
 
 
-def _read_xlsx_rows(path: Path) -> tuple[list[list[str]], str]:
+def _read_xlsx_rows(path: Path, sheet: str | None = None) -> tuple[list[list[str]], str, str]:
     try:
         zf = zipfile.ZipFile(path, "r")
     except zipfile.BadZipFile as exc:
@@ -206,8 +206,8 @@ def _read_xlsx_rows(path: Path) -> tuple[list[list[str]], str]:
                 parts = [t.text or "" for t in si.iter() if t.tag.rsplit("}", 1)[-1] == "t"]
                 shared_strings.append("".join(parts))
 
-        # 2. 定位首个工作表路径
-        sheet_path = ""
+        # 2. 解析全部工作表列表并按 --sheet 定位（默认首个工作表）
+        sheet_entries: list[tuple[str, str]] = []
         try:
             wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
             rels_map: dict[str, str] = {}
@@ -220,6 +220,7 @@ def _read_xlsx_rows(path: Path) -> tuple[list[list[str]], str]:
                         rels_map[rid] = tgt.lstrip("/")
             for el in wb_root.iter():
                 if el.tag.rsplit("}", 1)[-1] == "sheet":
+                    sname = el.attrib.get("name", "")
                     rid = ""
                     for k, v in el.attrib.items():
                         if k.endswith("}id") or k == "r:id":
@@ -227,16 +228,33 @@ def _read_xlsx_rows(path: Path) -> tuple[list[list[str]], str]:
                             break
                     target = rels_map.get(rid, "")
                     if target:
-                        sheet_path = target if target.startswith("xl/") else f"xl/{target}"
-                    break
+                        full_target = target if target.startswith("xl/") else f"xl/{target}"
+                        sheet_entries.append((sname or Path(full_target).stem, full_target))
         except ET.ParseError as exc:
             raise ValueError(f".xlsx 工作簿元数据损坏: {path.name}") from exc
+
+        sheet_name = ""
+        sheet_path = ""
+        if sheet_entries:
+            if sheet is None:
+                sheet_name, sheet_path = sheet_entries[0]
+            else:
+                matched = next(((n, p) for n, p in sheet_entries if n == sheet), None)
+                if matched is None and sheet.isdigit():
+                    idx_1 = int(sheet)
+                    if 1 <= idx_1 <= len(sheet_entries):
+                        matched = sheet_entries[idx_1 - 1]
+                if matched is None:
+                    avail = [f"{i}:{n}" for i, (n, _) in enumerate(sheet_entries, 1)]
+                    raise ValueError(f".xlsx 工作表 {sheet!r} 不存在；可用工作表: {avail}")
+                sheet_name, sheet_path = matched
 
         if not sheet_path or sheet_path not in names:
             candidates = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
             if not candidates:
                 raise ValueError(f".xlsx 未包含任何可读工作表: {path.name}")
             sheet_path = candidates[0]
+            sheet_name = sheet_name or Path(sheet_path).stem
 
         date_styles = _extract_xlsx_date_style_indices(zf)
         try:
@@ -292,7 +310,7 @@ def _read_xlsx_rows(path: Path) -> tuple[list[list[str]], str]:
                     raw_rows.append(row_vals)
 
         padded = [r + [""] * (max_cols - len(r)) for r in raw_rows]
-        return padded, "xlsx"
+        return padded, "xlsx", sheet_name
 
 
 def _decode_text_bytes(raw: bytes, path: Path) -> tuple[str, str]:
@@ -370,7 +388,7 @@ def _detect_delimiter(lines: list[str], suffix: str) -> str:
     return best_delim
 
 
-def _read_table(path: Path) -> tuple[list[str], list[dict[str, str]], str, list[str]]:
+def _read_table(path: Path, sheet: str | None = None) -> tuple[list[str], list[dict[str, str]], str, list[str], str]:
     if not path.is_file():
         raise FileNotFoundError(f"数据文件不存在: {path}")
 
@@ -383,9 +401,12 @@ def _read_table(path: Path) -> tuple[list[str], list[dict[str, str]], str, list[
         raise ValueError(f"检测到旧版 Excel (.xls) 二进制文件，请先另存为 .xlsx 或 UTF-8 CSV 后再剖析: {path.name}")
 
     parse_warnings: list[str] = []
+    sheet_name = ""
     if raw.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")) or suffix == ".xlsx":
-        grid, used_enc = _read_xlsx_rows(path)
+        grid, used_enc, sheet_name = _read_xlsx_rows(path, sheet=sheet)
     else:
+        if sheet is not None:
+            parse_warnings.append(f"提示：输入为纯文本表格，已忽略 --sheet={sheet!r} 参数")
         text, used_enc = _decode_text_bytes(raw, path)
         lines = [ln for ln in text.splitlines() if ln.strip()]
         if not lines:
@@ -453,7 +474,7 @@ def _read_table(path: Path) -> tuple[list[str], list[dict[str, str]], str, list[
 
     if not rows:
         raise ValueError(f"数据文件仅包含表头或空行，无有效数据: {path.name}")
-    return headers, rows, used_enc, parse_warnings
+    return headers, rows, used_enc, parse_warnings, sheet_name
 
 
 def _try_float(val: str) -> float | None:
@@ -649,14 +670,149 @@ def _basic_stats(s_nums: list[float]) -> dict[str, Any]:
     }
 
 
-def profile_csv(path: Path, group_cols: list[str] | None = None) -> dict[str, Any]:
-    headers, rows, enc, parse_warnings = _read_table(path)
+def _alpha_grade(alpha: float) -> str:
+    if alpha >= 0.90:
+        return "极佳（注意核查题项是否存在冗余）"
+    if alpha >= 0.80:
+        return "良好"
+    if alpha >= 0.70:
+        return "可接受"
+    if alpha >= 0.60:
+        return "偏低（建议结合 CITC 精简低相关题项）"
+    return "不足（建议检查反向计分题或量表结构）"
 
-    # --group 严格校验（#20）
+
+def _compute_cronbach_alpha(matrix: list[list[float]]) -> float | None:
+    """按成列完整样本计算 Cronbach's α（与 SPSS 口径一致）。matrix: N 行 × K 列。"""
+    n = len(matrix)
+    if n < 3 or not matrix[0]:
+        return None
+    k = len(matrix[0])
+    if k < 2:
+        return None
+    col_vars = [statistics.variance(row[j] for row in matrix) for j in range(k)]
+    totals = [sum(row) for row in matrix]
+    total_var = statistics.variance(totals)
+    if total_var <= 1e-12:
+        return None
+    alpha = (k / (k - 1)) * (1.0 - sum(col_vars) / total_var)
+    return round(alpha, 4)
+
+
+def _analyze_scale_reliability(
+    scale_name: str,
+    item_cols: list[str],
+    rows: list[dict[str, str]],
+    likert_extractors: dict[str, dict[str, int] | None],
+) -> tuple[dict[str, Any], list[float | None]]:
+    """计算单维度 Cronbach's α、各题 CITC、删题后 α 及逐行维度均分。"""
+    row_means: list[float | None] = []
+    complete_matrix: list[list[float]] = []
+
+    for r in rows:
+        vals: list[float] = []
+        complete = True
+        for col in item_cols:
+            raw_v = r.get(col, "").strip()
+            if raw_v.lower() in MISSING_TOKENS:
+                complete = False
+                break
+            mp = likert_extractors.get(col)
+            if mp is not None:
+                if raw_v not in mp:
+                    complete = False
+                    break
+                vals.append(float(mp[raw_v]))
+            else:
+                fv = _try_float(raw_v)
+                if fv is None:
+                    complete = False
+                    break
+                vals.append(fv)
+        if complete and len(vals) == len(item_cols):
+            complete_matrix.append(vals)
+            row_means.append(statistics.fmean(vals))
+        else:
+            row_means.append(None)
+
+    alpha = _compute_cronbach_alpha(complete_matrix)
+    items_detail: list[dict[str, Any]] = []
+    scale_warnings: list[str] = []
+
+    if complete_matrix and len(item_cols) >= 2:
+        for idx, col in enumerate(item_cols):
+            xs = [row[idx] for row in complete_matrix]
+            rest_sum = [sum(row) - row[idx] for row in complete_matrix]
+            citc, _ = _pearson_with_p(xs, rest_sum)
+            alpha_del: float | None = None
+            if len(item_cols) >= 3:
+                sub_mat = [row[:idx] + row[idx + 1 :] for row in complete_matrix]
+                alpha_del = _compute_cronbach_alpha(sub_mat)
+            items_detail.append({"item": col, "citc": citc, "alpha_if_deleted": alpha_del})
+            if citc is not None and citc < 0.3:
+                hint = "（负相关，高度疑似反向计分题未转码）" if citc < 0 else "（低于 0.3 常用门槛）"
+                del_txt = f"，删除后 α={alpha_del}" if alpha_del is not None else ""
+                scale_warnings.append(f"维度 `{scale_name}` 题项 `{col}` 的 CITC={citc}{hint}{del_txt}")
+
+    valid_means = sorted(x for x in row_means if x is not None)
+    comp_stats = _basic_stats(valid_means) if valid_means else None
+    if alpha is not None and alpha < 0.7:
+        scale_warnings.append(f"维度 `{scale_name}` 的 Cronbach's α={alpha}（{_alpha_grade(alpha)}）")
+
+    return (
+        {
+            "name": scale_name,
+            "items": item_cols,
+            "n_items": len(item_cols),
+            "n_complete": len(complete_matrix),
+            "cronbach_alpha": alpha,
+            "grade": _alpha_grade(alpha) if alpha is not None else "无法计算（零方差或有效样本不足）",
+            "composite_stats": comp_stats,
+            "items_detail": items_detail,
+            "warnings": scale_warnings,
+        },
+        row_means,
+    )
+
+
+def _parse_scale_specs(scale_specs: list[str] | None, headers: list[str]) -> list[tuple[str, list[str]]]:
+    parsed: list[tuple[str, list[str]]] = []
+    for raw in scale_specs or []:
+        spec = raw.strip()
+        if not spec:
+            continue
+        if "=" not in spec:
+            raise ValueError(
+                f"--scale 格式无效: {spec!r}。正确用法示例: --scale \"服务质量=Q1,Q2,Q3\""
+            )
+        name, cols_str = spec.split("=", 1)
+        name = name.strip()
+        cols = [c.strip() for c in re.split(r"[,，]", cols_str) if c.strip()]
+        if not name or len(cols) < 2:
+            raise ValueError(
+                f"--scale 维度 `{name or '?'}` 至少需要 2 个题项列（当前: {cols}）。示例: --scale \"服务质量=Q1,Q2,Q3\""
+            )
+        missing = [c for c in cols if c not in headers]
+        if missing:
+            raise ValueError(f"--scale 维度 `{name}` 包含不存在的列: {missing}；可用列名: {headers}")
+        parsed.append((name, cols))
+    return parsed
+
+
+def profile_csv(
+    path: Path,
+    group_cols: list[str] | None = None,
+    scale_specs: list[str] | None = None,
+    sheet: str | None = None,
+) -> dict[str, Any]:
+    headers, rows, enc, parse_warnings, sheet_name = _read_table(path, sheet=sheet)
+
+    # --group 与 --scale 严格校验（#20）
     requested_groups = [g.strip() for g in (group_cols or []) if g.strip()]
     missing_groups = [g for g in requested_groups if g not in headers]
     if missing_groups:
         raise ValueError(f"指定的分组列不存在: {missing_groups}；可用列名: {headers}")
+    parsed_scales = _parse_scale_specs(scale_specs, headers)
 
     n_rows = len(rows)
     columns_info: list[dict[str, Any]] = []
@@ -925,6 +1081,43 @@ def profile_csv(path: Path, group_cols: list[str] | None = None) -> dict[str, An
                     rec_corr["p_value"] = p_val
                 correlations.append(rec_corr)
 
+    # 问卷量表信度（Cronbach's α / CITC）与维度均分聚合
+    reliability: dict[str, Any] = {}
+    scale_composites: dict[str, list[float | None]] = {}
+    scale_correlations: list[dict[str, Any]] = []
+
+    if parsed_scales:
+        scales_out: list[dict[str, Any]] = []
+        for s_name, s_cols in parsed_scales:
+            s_res, s_means = _analyze_scale_reliability(s_name, s_cols, rows, likert_row_extractors)
+            scales_out.append(s_res)
+            scale_composites[s_name] = s_means
+            warnings.extend(s_res["warnings"])
+        reliability["scales"] = scales_out
+
+        # 维度均分两两 Pearson 相关与双侧 p 值
+        s_names = [s["name"] for s in scales_out]
+        for i in range(len(s_names)):
+            for j in range(i + 1, len(s_names)):
+                n1, n2 = s_names[i], s_names[j]
+                xs, ys = [], []
+                for v1, v2 in zip(scale_composites[n1], scale_composites[n2]):
+                    if v1 is not None and v2 is not None:
+                        xs.append(v1)
+                        ys.append(v2)
+                r_val, p_val = _pearson_with_p(xs, ys)
+                if r_val is not None:
+                    item_c: dict[str, Any] = {"scale_a": n1, "scale_b": n2, "n_pair": len(xs), "pearson_r": r_val}
+                    if p_val is not None:
+                        item_c["p_value"] = p_val
+                    scale_correlations.append(item_c)
+        if scale_correlations:
+            reliability["scale_correlations"] = scale_correlations
+    elif len(active_likert_cols) >= 3:
+        ov_res, _ = _analyze_scale_reliability("全体量表题(自动聚合)", active_likert_cols, rows, likert_row_extractors)
+        reliability["overall_likert"] = ov_res
+        warnings.extend(ov_res["warnings"])
+
     # 顾问式选图建议（不推荐元数据列、常量列，p 值仅在实算时标注）
     if date_cols and active_numeric_cols:
         recommendations.append(
@@ -966,7 +1159,7 @@ def profile_csv(path: Path, group_cols: list[str] | None = None) -> dict[str, An
     if not recommendations:
         recommendations.append("有效分析维度较简单（或存在大量常量/缺失列），建议优先清理无效样本后采用学术标准三线表呈现，避免为画图而画图。")
 
-    return {
+    result: dict[str, Any] = {
         "file": str(path),
         "encoding": enc,
         "rows": n_rows,
@@ -981,9 +1174,13 @@ def profile_csv(path: Path, group_cols: list[str] | None = None) -> dict[str, An
         "group_counts": group_summary,
         "correlations": correlations,
         "quality_checks": quality_checks,
+        "reliability": reliability,
         "warnings": warnings,
         "recommendations": recommendations,
     }
+    if sheet_name:
+        result["sheet"] = sheet_name
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -992,15 +1189,17 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-    parser = argparse.ArgumentParser(description="零依赖科研数据剖析与防踩坑选图顾问脚本")
+    parser = argparse.ArgumentParser(description="零依赖科研数据剖析、问卷信度检验与防踩坑选图顾问脚本")
     parser.add_argument("file", type=Path, help="输入 CSV / TSV / XLSX 数据文件")
     parser.add_argument("--group", action="append", default=[], help="指定分组列名（可重复传入）")
+    parser.add_argument("--scale", action="append", default=[], help='定义量表维度计算 Cronbach α 与均分，如 "服务质量=Q1,Q2,Q3"')
+    parser.add_argument("--sheet", type=str, default=None, help="指定 .xlsx 工作表名称或序号（默认第 1 个工作表）")
     parser.add_argument("--out", type=Path, default=None, help="完整剖析明细落盘 JSON 路径")
     parser.add_argument("--json", action="store_true", help="直接向标准输出打印 JSON")
     args = parser.parse_args(argv)
 
     try:
-        res = profile_csv(args.file, group_cols=args.group)
+        res = profile_csv(args.file, group_cols=args.group, scale_specs=args.scale, sheet=args.sheet)
         if args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1009,7 +1208,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
 
-        print(f"=== 科研数据剖析摘要: {Path(res['file']).name} ({res['rows']} 行 × {res['cols']} 列, {res['encoding']}) ===")
+        sheet_tag = f", sheet={res['sheet']}" if res.get("sheet") else ""
+        print(f"=== 科研数据剖析摘要: {Path(res['file']).name} ({res['rows']} 行 × {res['cols']} 列, {res['encoding']}{sheet_tag}) ===")
         for c in res["columns"]:
             if c["type"] == "numeric" and "stats" in c:
                 st = c["stats"]
@@ -1039,6 +1239,19 @@ def main(argv: list[str] | None = None) -> int:
             print("\n--- 分组样本量 ---")
             for g, cnts in res["group_counts"].items():
                 print(f"  {g}: {cnts}")
+
+        rel = res.get("reliability") or {}
+        if rel.get("scales") or rel.get("overall_likert"):
+            print("\n--- 量表信度（Cronbach's α）与维度均分 ---")
+            scale_list = rel.get("scales") or [rel["overall_likert"]]
+            for s in scale_list:
+                a_txt = f"{s['cronbach_alpha']:.4f}" if s["cronbach_alpha"] is not None else "N/A"
+                cs = s.get("composite_stats")
+                m_txt = f" | 维度均分={cs['mean']}±{cs['std']}" if cs else ""
+                print(f"  {s['name']} ({s['n_items']}题, n={s['n_complete']}): α={a_txt} [{s['grade']}]{m_txt}")
+            for sc in rel.get("scale_correlations") or []:
+                p_txt = f", p={sc['p_value']}" if "p_value" in sc else ""
+                print(f"  [维度相关] {sc['scale_a']} × {sc['scale_b']}: r={sc['pearson_r']}{p_txt} (n={sc['n_pair']})")
 
         if res["warnings"]:
             print("\n--- 主动拦截与风险提醒 ---")

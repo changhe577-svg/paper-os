@@ -4,7 +4,7 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.1-0ea5e9?style=flat-square" alt="Version 3.0.1"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.1.0-0ea5e9?style=flat-square" alt="Version 3.1.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
   <img src="https://img.shields.io/badge/python-stdlib_only-334155?style=flat-square" alt="Python Stdlib Only">
@@ -59,17 +59,18 @@ Long paper workflows often collapse once context snowballs past 80k–150k token
 All tools use **Python 3 standard library only** (no `python-docx`, `pandas`, or `requests` required):
 
 ```bash
-# 1. Verify DOIs via Crossref / search titles via OpenAlex / offline .docx citation consistency audit
+# 1. Verify DOIs (Crossref), search titles (OpenAlex + Crossref fallback rerank), import CNKI/Zotero .bib/.ris, and audit numeric/APA .docx citations
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style apa7
+python skills/paper-os/scripts/verify_refs.py import-bib references.ris --style gbt7714 --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. Profile CSV/TSV datasets (UTF-8 / BOM / GB18030) & block common scientific plotting pitfalls
-python skills/paper-os/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+# 2. Profile CSV/TSV/XLSX (UTF-8 / UTF-16 / GB18030) with survey quality checks, Likert scales, Cronbach's alpha & chart guardrails
+python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "Quality=Q1,Q2,Q3" --out paper_workspace/data_profile.json
 
-# 3. Inspect .docx OOXML structure, audit Figure/Table numbering, scan AI tells, and verify zero-loss + exact number conservation
+# 3. Inspect .docx OOXML, enforce default locked sections, content-aligned diff, placeholder blocking & exact data-number conservation
 python skills/paper-os/scripts/docx_audit.py inspect thesis.docx
 python skills/paper-os/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
-python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json
 ```
 
 ---

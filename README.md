@@ -4,7 +4,7 @@
 
 <p>
   <a href="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml"><img src="https://github.com/changhe577-svg/paper-os/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.1-0ea5e9?style=flat-square" alt="Version 3.0.1"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.1.0-0ea5e9?style=flat-square" alt="Version 3.1.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/context_budget-4k--12k_tokens-8b5cf6?style=flat-square" alt="Low Context Budget">
   <img src="https://img.shields.io/badge/python-stdlib_only-334155?style=flat-square" alt="Python Stdlib Only">
@@ -77,17 +77,18 @@
 全部脚本仅使用 **Python 3 标准库**（无需安装 `python-docx`、`pandas`、`requests` 即可开箱运行），全程只读：
 
 ```bash
-# 1. 文献真伪核验 & GB/T 7714 / APA 7 格式化 & .docx 离线引用审计
+# 1. 文献真伪核验（副标题合并/国标缩写/429自动降级重排）& 知网 .bib/.ris 离线导入 & 顺序/APA双制式 .docx 审计
 python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819-2 --style gbt7714
+python skills/paper-os/scripts/verify_refs.py import-bib cnki_export.ris --style gbt7714 --out paper_workspace/refs_imported.json
 python skills/paper-os/scripts/verify_refs.py audit-docx thesis.docx --out paper_workspace/ref_audit.json
 
-# 2. CSV/TSV 数据剖析（自动兼容 UTF-8 / GBK）+ 小样本与错误图型主动拦截
-python skills/paper-os/scripts/profile_data.py experiment.csv --group treatment --out paper_workspace/data_profile.json
+# 2. CSV/TSV/XLSX 零依赖剖析（UTF-8/UTF-16/GBK/问卷星导出）+ 质量体检 + Likert/Cronbach α 信度与维度聚合
+python skills/paper-os/scripts/profile_data.py survey.xlsx --group treatment --scale "服务质量=Q1,Q2,Q3" --out paper_workspace/data_profile.json
 
-# 3. Word（.docx）OOXML 体检、图表编号核查、AI 痕迹扫描与结构/数字守恒双验收
+# 3. Word（.docx）OOXML 体检、默认锁段、内容对齐 diff、占位符硬阻断与精准数字守恒双验收
 python skills/paper-os/scripts/docx_audit.py inspect thesis.docx
 python skills/paper-os/scripts/docx_audit.py scan thesis.docx --out paper_workspace/before_audit.json
-python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json --allowed-paragraphs 2-15
+python skills/paper-os/scripts/docx_audit.py verify thesis.docx thesis_final.docx --before paper_workspace/before_audit.json
 ```
 
 ---

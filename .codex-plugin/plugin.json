@@ -1,6 +1,6 @@
 {
   "name": "paper-os",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "All-in-one Chinese/bilingual academic paper workflow skill from 0 to 1, featuring a low-context external state machine and 3 zero-dependency Python scripts.",
   "author": {
     "name": "changhe577-svg",

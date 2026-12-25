@@ -16,13 +16,13 @@
 
 ## 二、轨道 1 必经第 1 步：先剖析数据再选图
 
-拿到 `.csv` / `.tsv` 数据后，**禁止直接盲画**，先跑零依赖数据剖析脚本：
+拿到 `.csv` / `.tsv` / `.xlsx`（含问卷星默认导出）数据后，**禁止直接盲画**，先跑零依赖数据剖析与信度体检脚本：
 
 ```bash
-python scripts/profile_data.py data.csv --group group_col --out paper_workspace/03_figures/data_profile.json
+python scripts/profile_data.py survey.xlsx --group group_col --scale "服务质量=Q1,Q2,Q3" --scale "满意度=Q4,Q5,Q6" --out paper_workspace/03_figures/data_profile.json
 ```
 
-脚本自动输出紧凑摘要：每列类型、样本量、缺失率、均值/中位数/标准差/IQR、偏度、异常值数、分组样本量、Pearson 相关矩阵以及**选图推荐与拦截告警**。
+脚本自动输出紧凑摘要：编码/分隔符与问卷星元数据隔离（IP 隐私告警）、秒填/直线作答/重复答卷质量检测、Likert 数值与文本量表有序分布、**Cronbach's α 信度/CITC 与维度均分相关（含实算 p 值）**，以及**选图推荐与错误图型拦截**。
 
 ### 选图决策速查表
 

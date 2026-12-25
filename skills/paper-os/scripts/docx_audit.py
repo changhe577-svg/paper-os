@@ -563,7 +563,12 @@ def inspect_docx(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"文件不存在: {path}")
 
-    with zipfile.ZipFile(path, "r") as zf:
+    try:
+        zf = zipfile.ZipFile(path, "r")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"无效或已损坏的 .docx 文件（非合法 Zip/OOXML 压缩包）: {path.name}") from exc
+
+    with zf:
         names = set(zf.namelist())
         if "word/document.xml" not in names:
             raise ValueError(f"无效的 .docx 文件（缺少 word/document.xml）: {path}")

@@ -176,6 +176,12 @@ class TestProfileData(unittest.TestCase):
         self.assertEqual(data["rows"], 4)
         self.assertEqual(data["cols"], 3)
         self.assertEqual([c["name"] for c in data["columns"]], ["分组", "得分", "满意度"])
+        self.assertEqual(data.get("sheet"), "Sheet1")
+
+        # --sheet 指定不存在工作表应报错并列出可用表名
+        bad_sheet = run_cli(str(xlsx_path), "--sheet", "NoSuchSheet")
+        self.assertNotEqual(bad_sheet.returncode, 0)
+        self.assertIn("Sheet1", bad_sheet.stderr)
 
         # 非法 zip 伪装成 xlsx 或 .xls 二进制必须报错退出非零
         bad_xlsx = self.tmp_dir / "broken.xlsx"
@@ -390,6 +396,52 @@ class TestProfileData(unittest.TestCase):
         self.assertIn("重复表头", joined_warns)
         # 3 份 10 秒答卷被秒填检测捕获
         self.assertEqual(data["quality_checks"]["short_duration"]["count"], 3)
+
+    # --- v3.1.0: Cronbach α 信度检验、CITC、维度均分聚合与维度相关 ---
+    def test_cronbach_alpha_scale_aggregation_and_reverse_item_warning(self) -> None:
+        # 构造高内部一致性的两维度量表 + 1 个反向计分未转码题项
+        rows = ["序号,S1,S2,S3,S_rev,Y1,Y2,Y3"]
+        base_vals = [1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 1, 2, 4, 5, 3, 4, 2, 5, 1, 4]
+        for i, v in enumerate(base_vals, 1):
+            s1 = v
+            s2 = max(1, min(5, v + (0 if i % 3 else -1)))
+            s3 = max(1, min(5, v + (0 if i % 4 else 1)))
+            s_rev = 6 - v  # 反向题（负 CITC）
+            y1 = v
+            y2 = max(1, min(5, v + (0 if i % 5 else -1)))
+            y3 = v
+            rows.append(f"{i},{s1},{s2},{s3},{s_rev},{y1},{y2},{y3}")
+        csv_path = self.tmp_dir / "scales.csv"
+        csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+        res = run_cli(
+            str(csv_path),
+            "--scale", "服务质量=S1,S2,S3",
+            "--scale", "满意度=Y1,Y2,Y3",
+            "--json",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        scales = {s["name"]: s for s in data["reliability"]["scales"]}
+        self.assertGreater(scales["服务质量"]["cronbach_alpha"], 0.85)
+        self.assertGreater(scales["满意度"]["cronbach_alpha"], 0.90)
+        self.assertIn("composite_stats", scales["服务质量"])
+        # 维度间应算出高正相关与显著 p 值
+        sc = data["reliability"]["scale_correlations"]
+        self.assertEqual(len(sc), 1)
+        self.assertGreater(sc[0]["pearson_r"], 0.85)
+        self.assertLess(sc[0]["p_value"], 0.01)
+
+        # 含反向未转码题项应触发低 CITC / 反向题提醒
+        res_rev = run_cli(str(csv_path), "--scale", "含反向题=S1,S2,S3,S_rev", "--json")
+        self.assertEqual(res_rev.returncode, 0, res_rev.stderr)
+        d_rev = json.loads(res_rev.stdout)
+        self.assertTrue(any("反向" in w or "CITC" in w for w in d_rev["warnings"]))
+
+        # --scale 传不存在列名必须报错
+        bad_sc = run_cli(str(csv_path), "--scale", "错维度=S1,NO_SUCH_COL")
+        self.assertNotEqual(bad_sc.returncode, 0)
+        self.assertIn("NO_SUCH_COL", bad_sc.stderr)
 
 
 if __name__ == "__main__":

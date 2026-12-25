@@ -37,7 +37,7 @@ W = f"{{{W_NS}}}"
 DEFAULT_CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_OPENALEX_BASE = "https://api.openalex.org/works"
 DEFAULT_MAILTO = "changhe577@gmail.com"
-USER_AGENT = f"paper-os/3.0.1 (https://github.com/changhe577-svg/paper-os; mailto:{DEFAULT_MAILTO})"
+USER_AGENT = f"paper-os/3.1.0 (https://github.com/changhe577-svg/paper-os; mailto:{DEFAULT_MAILTO})"
 
 # 识别正文中的顺序编码引用，如 [1]、[1,3]、[2-5]、[1, 3–5]
 INLINE_CITE_BRACKET_RE = re.compile(r"\[(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,，]\s*\d+(?:\s*[-–—]\s*\d+)?)*)\]")
@@ -83,7 +83,7 @@ def _http_get_json(
     mailto: str | None = None,
 ) -> dict[str, Any]:
     contact = (mailto or os.environ.get("PAPER_OS_MAILTO") or DEFAULT_MAILTO).strip()
-    ua = f"paper-os/3.0.1 (https://github.com/changhe577-svg/paper-os; mailto:{contact})"
+    ua = f"paper-os/3.1.0 (https://github.com/changhe577-svg/paper-os; mailto:{contact})"
     last_http_err: urllib.error.HTTPError | None = None
     last_net_err: Exception | None = None
 
@@ -265,6 +265,19 @@ def _clean_double_punct(text: str) -> str:
     return text.strip()
 
 
+def _resolve_gbt_type_code(meta: dict[str, Any]) -> str:
+    raw = str(meta.get("ref_type") or meta.get("type") or "").strip().lower()
+    if raw in {"m", "book", "monograph"}:
+        return "M"
+    if raw in {"d", "thesis", "phdthesis", "mastersthesis", "dissertation", "thes"}:
+        return "D"
+    if raw in {"c", "inproceedings", "proceedings-article", "conference", "conf", "cpaper"}:
+        return "C"
+    if raw in {"eb/ol", "online", "webpage", "elec"}:
+        return "EB/OL"
+    return "J"
+
+
 def format_citation(meta: dict[str, Any], style: str = "gbt7714", index: int | None = None) -> str:
     """按 GB/T 7714-2015 / APA 7.0 / BibTeX 输出规范参考文献条目。"""
     raw_authors = list(meta.get("authors") or [])
@@ -284,6 +297,7 @@ def format_citation(meta: dict[str, Any], style: str = "gbt7714", index: int | N
     issue = _collapse_ws(str(meta.get("issue") or ""))
     pages = _collapse_ws(str(meta.get("pages") or ""))
     doi = _collapse_ws(str(meta.get("doi") or ""))
+    gbt_code = _resolve_gbt_type_code(meta)
 
     if style == "gbt7714":
         prefix = f"[{index}] " if index is not None else ""
@@ -314,7 +328,7 @@ def format_citation(meta: dict[str, Any], style: str = "gbt7714", index: int | N
         if pages:
             tail = f"{tail}: {pages}" if tail else pages
 
-        core = f"{prefix}{auth_str}. {title}[J]."
+        core = f"{prefix}{auth_str}. {title}[{gbt_code}]."
         if tail:
             core = f"{core} {tail}."
         if doi:
@@ -629,11 +643,247 @@ def search_by_title(
     return out
 
 
+def _read_text_auto_encoding(path: Path) -> str:
+    if not path.is_file():
+        raise FileNotFoundError(f"题录文件不存在: {path}")
+    raw = path.read_bytes()
+    if not raw.strip():
+        raise ValueError(f"题录文件为空: {path.name}")
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    raise ValueError(f"题录文件编码无法识别（非 UTF-8 / GB18030）: {path.name}")
+
+
+def _split_bibtex_authors(raw: str) -> list[str]:
+    if not raw.strip():
+        return []
+    parts = re.split(r"\s+and\s+|[;；]", raw.strip(), flags=re.IGNORECASE)
+    return [_collapse_ws(p) for p in parts if _collapse_ws(p)]
+
+
+def _parse_bibtex_text(text: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        at = text.find("@", pos)
+        if at == -1:
+            break
+        m = re.match(r"@([A-Za-z]+)\s*[\{(]\s*([^,\s]+)?\s*,?", text[at:])
+        if not m:
+            pos = at + 1
+            continue
+        entry_type = m.group(1).lower()
+        if entry_type in {"comment", "preamble", "string"}:
+            pos = at + len(m.group(0))
+            continue
+        open_idx = text.find("{", at)
+        if open_idx == -1:
+            break
+        depth = 0
+        end_idx = -1
+        for i in range(open_idx, n):
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end_idx = i
+                    break
+        if end_idx == -1:
+            break
+        block = text[open_idx + 1 : end_idx]
+        pos = end_idx + 1
+
+        comma = block.find(",")
+        body = block[comma + 1 :] if comma != -1 else ""
+        fields: dict[str, str] = {}
+        i = 0
+        blen = len(body)
+        while i < blen:
+            while i < blen and body[i] in " \t\r\n,":
+                i += 1
+            fm = re.match(r"([A-Za-z0-9_\-]+)\s*=\s*", body[i:])
+            if not fm:
+                break
+            fname = fm.group(1).lower()
+            i += fm.end()
+            if i >= blen:
+                break
+            if body[i] == "{":
+                d = 0
+                start = i + 1
+                while i < blen:
+                    if body[i] == "{":
+                        d += 1
+                    elif body[i] == "}":
+                        d -= 1
+                        if d == 0:
+                            break
+                    i += 1
+                fval = body[start:i]
+                i += 1
+            elif body[i] == '"':
+                start = i + 1
+                i += 1
+                while i < blen and not (body[i] == '"' and body[i - 1] != "\\"):
+                    i += 1
+                fval = body[start:i]
+                i += 1
+            else:
+                start = i
+                while i < blen and body[i] not in ",\r\n}":
+                    i += 1
+                fval = body[start:i]
+            fields[fname] = _collapse_ws(fval.replace("{", "").replace("}", ""))
+
+        if fields:
+            journal = fields.get("journal") or fields.get("booktitle") or fields.get("school") or fields.get("publisher") or ""
+            records.append(
+                {
+                    "doi": _clean_doi(fields.get("doi", "")),
+                    "title": fields.get("title", ""),
+                    "authors": _split_bibtex_authors(fields.get("author", "")),
+                    "journal": journal,
+                    "year": re.sub(r"[^0-9]", "", fields.get("year", ""))[:4],
+                    "volume": fields.get("volume", ""),
+                    "issue": fields.get("number", "") or fields.get("issue", ""),
+                    "pages": fields.get("pages", "").replace("--", "-"),
+                    "type": entry_type,
+                }
+            )
+    return records
+
+
+def _parse_ris_text(text: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    cur: dict[str, Any] = {}
+    authors: list[str] = []
+
+    def flush() -> None:
+        nonlocal cur, authors
+        if cur or authors:
+            sp = cur.get("sp", "")
+            ep = cur.get("ep", "")
+            pages = f"{sp}-{ep}" if (sp and ep) else (sp or cur.get("pages", ""))
+            ym = re.search(r"((?:19|20)\d{2})", cur.get("year", ""))
+            records.append(
+                {
+                    "doi": _clean_doi(cur.get("doi", "")),
+                    "title": cur.get("title", ""),
+                    "authors": list(authors),
+                    "journal": cur.get("journal", ""),
+                    "year": ym.group(1) if ym else "",
+                    "volume": cur.get("volume", ""),
+                    "issue": cur.get("issue", ""),
+                    "pages": pages,
+                    "type": cur.get("type", "JOUR"),
+                }
+            )
+        cur = {}
+        authors = []
+
+    for raw_line in text.splitlines():
+        m = re.match(r"^([A-Z0-9]{2})\s*-\s*(.*)$", raw_line.strip())
+        if not m:
+            continue
+        tag, val = m.group(1), _collapse_ws(m.group(2))
+        if tag == "TY":
+            if cur or authors:
+                flush()
+            cur["type"] = val
+        elif tag == "ER":
+            flush()
+        elif tag in {"AU", "A1"} and val:
+            authors.append(val)
+        elif tag in {"TI", "T1"} and val and not cur.get("title"):
+            cur["title"] = val
+        elif tag in {"JO", "JF", "T2", "JA", "PB"} and val and not cur.get("journal"):
+            cur["journal"] = val
+        elif tag in {"PY", "Y1", "DA"} and val and not cur.get("year"):
+            cur["year"] = val
+        elif tag == "VL" and val:
+            cur["volume"] = val
+        elif tag == "IS" and val:
+            cur["issue"] = val
+        elif tag == "SP" and val:
+            cur["sp"] = val
+        elif tag == "EP" and val:
+            cur["ep"] = val
+        elif tag == "DO" and val:
+            cur["doi"] = val
+    if cur or authors:
+        flush()
+    return records
+
+
+def import_bibliography_file(path: Path, style: str = "gbt7714") -> dict[str, Any]:
+    """离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 文件并做完整性审计。"""
+    text = _read_text_auto_encoding(path)
+    suffix = path.suffix.lower()
+    if suffix == ".ris" or (suffix != ".bib" and re.search(r"(?m)^TY\s*-\s*", text)):
+        fmt = "ris"
+        raw_records = _parse_ris_text(text)
+    elif suffix == ".bib" or "@" in text:
+        fmt = "bibtex"
+        raw_records = _parse_bibtex_text(text)
+    else:
+        raise ValueError(f"无法识别的题录导出格式（仅支持 BibTeX .bib 与 RIS/NoteExpress .ris）: {path.name}")
+
+    if not raw_records:
+        raise ValueError(f"未在题录文件中解析到任何有效文献条目: {path.name}")
+
+    items: list[dict[str, Any]] = []
+    seen_keys: dict[str, int] = {}
+    duplicates: list[dict[str, Any]] = []
+    incomplete_count = 0
+
+    for idx, meta in enumerate(raw_records, 1):
+        missing = detect_missing_fields(meta)
+        if missing:
+            incomplete_count += 1
+        norm_key = f"{_normalize_title_for_match(meta.get('title', ''))}|{meta.get('year', '')}"
+        if meta.get("title") and norm_key in seen_keys:
+            duplicates.append({"index": idx, "duplicate_of": seen_keys[norm_key], "title": meta.get("title", "")})
+        elif meta.get("title"):
+            seen_keys[norm_key] = idx
+        items.append(
+            {
+                "index": idx,
+                "meta": meta,
+                "formatted": format_citation(meta, style=style, index=idx),
+                "missing_fields": missing,
+                "complete": len(missing) == 0,
+            }
+        )
+
+    return {
+        "file": str(path),
+        "input_format": fmt,
+        "style": style,
+        "total": len(items),
+        "complete_count": len(items) - incomplete_count,
+        "incomplete_count": incomplete_count,
+        "duplicates": duplicates,
+        "items": items,
+    }
+
+
 def _extract_docx_paragraphs(path: Path) -> list[tuple[bool, str]]:
     """只读提取 .docx 顶层段落 (is_heading, text)，忽略 w:del 删除修订。"""
     if not path.is_file():
         raise FileNotFoundError(f"文件不存在: {path}")
-    with zipfile.ZipFile(path, "r") as zf:
+    try:
+        zf = zipfile.ZipFile(path, "r")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"无效或已损坏的 .docx 文件（非合法 Zip/OOXML 压缩包）: {path.name}") from exc
+    with zf:
+        if "word/document.xml" not in zf.namelist():
+            raise ValueError(f"无效的 .docx 文件（缺少 word/document.xml）: {path.name}")
         root = ET.fromstring(zf.read("word/document.xml"))
     body = root.find(f"{W}body")
     if body is None:
@@ -926,6 +1176,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_fmt.add_argument("json_file", type=Path, help="包含文献对象数组的 JSON 文件")
     p_fmt.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
 
+    p_imp = sub.add_parser("import-bib", help="离线导入知网 CNKI / NoteExpress / Zotero 导出的 .bib / .ris 并审计完整性")
+    p_imp.add_argument("bib_file", type=Path, help="输入的 .bib 或 .ris 题录文件（支持 UTF-8 / GB18030）")
+    p_imp.add_argument("--style", choices=["gbt7714", "apa7", "bibtex"], default="gbt7714")
+    p_imp.add_argument("--out", type=Path, default=None, help="完整结构化题录与审计明细落盘 JSON 路径")
+
     return p
 
 
@@ -1011,6 +1266,26 @@ def main(argv: list[str] | None = None) -> int:
                     else:
                         print(f"  {msg}")
             return 0
+
+        if args.command == "import-bib":
+            res = import_bibliography_file(args.bib_file, style=args.style)
+            _write_out_if_requested(res, args.out)
+            print(
+                f"=== 离线题录导入与完整性审计 ({res['input_format']} -> {res['style']}) | "
+                f"共 {res['total']} 条（完整 {res['complete_count']} / 缺字段 {res['incomplete_count']} / 重复 {len(res['duplicates'])}）==="
+            )
+            for it in res["items"]:
+                miss = it["missing_fields"]
+                if args.style == "bibtex":
+                    print(it["formatted"])
+                    if miss:
+                        print(f"[缺失字段提醒] 第 {it['index']} 条缺少: {', '.join(miss)}", file=sys.stderr)
+                else:
+                    miss_tag = f" [缺失字段: {', '.join(miss)}]" if miss else ""
+                    print(f"  {it['formatted']}{miss_tag}")
+            for dup in res["duplicates"]:
+                print(f"  [重复提醒] 第 {dup['index']} 条与第 {dup['duplicate_of']} 条疑似重复: {dup['title'][:50]}")
+            return 0 if (res["incomplete_count"] == 0 and not res["duplicates"]) else 2
 
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)

@@ -485,6 +485,72 @@ class TestVerifyRefs(unittest.TestCase):
         )
         self.assertEqual(run_cli("audit-docx", str(apa_plain_heading)).returncode, 0)
 
+    # --- v3.1.0: 知网 CNKI / NoteExpress / Zotero .bib 与 .ris 离线导入审计 ---
+    def test_import_bib_and_ris_cnki_offline_audit(self) -> None:
+        bib_content = "\n".join(
+            [
+                "@article{zhang2024,",
+                "  author = {张三 and 李四},",
+                "  title = {数字供应链韧性与冷链履约效率研究},",
+                "  journal = {管理世界},",
+                "  year = {2024},",
+                "  number = {4},",
+                "  pages = {45--58}",
+                "}",
+                "@phdthesis{wang2023,",
+                "  author = {王五},",
+                "  title = {生鲜电商前置仓网络优化研究},",
+                "  school = {清华大学},",
+                "  year = {2023}",
+                "}",
+            ]
+        )
+        bib_path = self.tmp_dir / "cnki.bib"
+        bib_path.write_text(bib_content, encoding="utf-8")
+        out_bib = self.tmp_dir / "cnki_bib.json"
+        r_bib = run_cli("import-bib", str(bib_path), "--style", "gbt7714", "--out", str(out_bib))
+        self.assertEqual(r_bib.returncode, 0, r_bib.stdout + r_bib.stderr)
+        self.assertIn("管理世界, 2024(4): 45-58.", r_bib.stdout)
+        self.assertIn("[D]. 清华大学, 2023.", r_bib.stdout)
+
+        # RIS（GB18030 中文编码，含 1 条完整 + 1 条缺年份 + 1 条重复题录）
+        ris_text = "\n".join(
+            [
+                "TY  - JOUR",
+                "AU  - 赵六",
+                "TI  - 平台算法治理与消费者信任研究",
+                "JO  - 商业研究",
+                "PY  - 2025",
+                "IS  - 2",
+                "SP  - 12",
+                "EP  - 21",
+                "ER  -",
+                "",
+                "TY  - JOUR",
+                "AU  - 赵六",
+                "TI  - 平台算法治理与消费者信任研究",
+                "JO  - 商业研究",
+                "PY  - 2025",
+                "ER  -",
+                "",
+                "TY  - JOUR",
+                "AU  - 钱七",
+                "TI  - 缺失年份的测试文献",
+                "ER  -",
+            ]
+        )
+        ris_path = self.tmp_dir / "noteexpress.ris"
+        ris_path.write_bytes(ris_text.encode("gb18030"))
+        out_ris = self.tmp_dir / "ris_out.json"
+        r_ris = run_cli("import-bib", str(ris_path), "--style", "gbt7714", "--out", str(out_ris))
+        self.assertEqual(r_ris.returncode, 2, r_ris.stdout)
+        dr = json.loads(out_ris.read_text(encoding="utf-8"))
+        self.assertEqual(dr["total"], 3)
+        self.assertEqual(dr["incomplete_count"], 1)
+        self.assertEqual(len(dr["duplicates"]), 1)
+        self.assertIn("商业研究, 2025(2): 12-21.", r_ris.stdout)
+        self.assertIn("缺失字段", r_ris.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
