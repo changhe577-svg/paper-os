@@ -327,34 +327,35 @@ class TestRepoAndInstall(unittest.TestCase):
             self.assertTrue((inst / "SKILL.md").is_file())
             self.assertEqual(list(inst.rglob("__pycache__")), [])
 
-    # --- v3.4.0: 双语 0→1 工程级矢量流程图合法性、关键元素与双语 README 引用校验 ---
-    def test_workflow_0to1_svgs_valid_and_referenced(self) -> None:
-        import xml.etree.ElementTree as ET
+    # --- v3.4.0: 双语 README 保留概念图并内嵌带菱形判断节点的 GitHub 原生 Mermaid 0→1 流程图 ---
+    def test_workflow_concept_art_and_mermaid_flowchart(self) -> None:
+        import re
 
-        readme_zh = (ROOT / "README.md").read_text(encoding="utf-8")
-        readme_en = (ROOT / "README.en.md").read_text(encoding="utf-8")
-        self.assertIn("./examples/figures/workflow_0to1_zh.svg", readme_zh)
-        self.assertIn("./examples/figures/workflow_0to1_en.svg", readme_en)
-        # 确认原有概念图资产完整保留
         self.assertTrue((ROOT / "assets" / "workflow-showcase.jpg").is_file())
-
-        for fname in ("workflow_0to1_zh.svg", "workflow_0to1_en.svg"):
-            svg_path = ROOT / "examples" / "figures" / fname
-            self.assertTrue(svg_path.is_file(), f"缺少双语流程图: {fname}")
-            txt = svg_path.read_text(encoding="utf-8")
-            root = ET.fromstring(txt)
-            self.assertTrue(root.tag.endswith("svg"))
+        for fname in ("README.md", "README.en.md"):
+            txt = (ROOT / fname).read_text(encoding="utf-8")
+            self.assertIn("./assets/workflow-showcase.jpg", txt, f"{fname} 未保留概念图引用")
+            m = re.search(r"```mermaid\s*\r?\n(.*?)\r?\n```", txt, re.DOTALL)
+            self.assertIsNotNone(m, f"{fname} 缺少 Mermaid 代码块")
+            mmd = m.group(1)
+            self.assertIn("flowchart TD", mmd)
+            # 确认至少包含 5 个标准菱形判断框 { "..." }
+            diamonds = re.findall(r'\w+\{"[^"]+"\}', mmd)
+            self.assertGreaterEqual(len(diamonds), 5, f"{fname} 菱形判断节点不足: {len(diamonds)}")
             for token in (
-                "STAGE 1",
-                "STAGE 6",
+                "Stage 1",
+                "Stage 2",
+                "Stage 3",
+                "Stage 4",
+                "Stage 5",
+                "Stage 6",
                 "paper_workspace/state.json",
                 "verify_refs.py",
                 "profile_data.py",
                 "render_chart.py",
                 "docx_audit.py",
-                'markerUnits="userSpaceOnUse"',
             ):
-                self.assertIn(token, txt, f"{fname} 缺少关键元素: {token}")
+                self.assertIn(token, mmd, f"{fname} Mermaid 流程图缺少: {token}")
 
 
 if __name__ == "__main__":

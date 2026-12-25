@@ -9,7 +9,7 @@ paper-os 全仓一致性与低上下文预算硬门禁校验器（纯标准库�
 4. 4 份多端插件清单（Claude / Codex / Cursor）JSON 合法、核心字段与版本号严格一致、引用路径有效；
 5. 全部 Markdown 相对链接（./...）与文档内标题锚点（#...）零断链；
 6. README / README.en 徽章版本号、CHANGELOG 条目、dist/prompt-lite.md 同步与测试数量真实性校验；
-7. assets/ 主图与 examples/figures/ 全套 12 张展示 SVG（含双语 0→1 工程流程图）合法且不过期；
+7. assets/ 主图与 examples/figures/ 全套 10 张展示 SVG 合法且不过期（含口径注脚与 clipPath），且双语 README 保留概念图并内嵌含菱形判断节点的原生 Mermaid 0→1 流程图；
 8. 全仓文本及 .docx/.xlsx 内部 XML 零本机用户路径、密钥、明文凭据或隐私泄露。
 """
 
@@ -68,8 +68,6 @@ EXPECTED_SHOWCASE_SVGS = [
     "term_docx_audit.svg",
     "term_render_chart.svg",
     "deai_before_after.svg",
-    "workflow_0to1_zh.svg",
-    "workflow_0to1_en.svg",
 ]
 
 
@@ -421,23 +419,21 @@ def check_visual_assets() -> None:
         if name == "fig5_heatmap_corr.svg":
             if "成对完整样本" not in txt:
                 fail("examples/figures/fig5_heatmap_corr.svg 已过期（缺少样本口径注脚），请运行 scripts/generate_showcase.py 重新生成")
-        if name in {"workflow_0to1_zh.svg", "workflow_0to1_en.svg"}:
-            for req in (
-                "STAGE 1",
-                "STAGE 2",
-                "STAGE 3",
-                "STAGE 4",
-                "STAGE 5",
-                "STAGE 6",
-                "paper_workspace/state.json",
-                "verify_refs.py",
-                "profile_data.py",
-                "render_chart.py",
-                "docx_audit.py",
-                'markerUnits="userSpaceOnUse"',
-            ):
-                if req not in txt:
-                    fail(f"examples/figures/{name} 缺少关键架构元素: {req}")
+
+    # 校验双语 README 均保留概念图并内嵌带菱形判断节点的原生 Mermaid 0→1 流程图
+    for label in ("README.md", "README.en.md"):
+        md_txt = read_utf8(ROOT / label)
+        if "./assets/workflow-showcase.jpg" not in md_txt:
+            fail(f"{label} 缺少保留的概念图引用 ./assets/workflow-showcase.jpg")
+        m_blk = re.search(r"```mermaid\s*\r?\n(.*?)\r?\n```", md_txt, re.DOTALL)
+        if not m_blk:
+            fail(f"{label} 缺少 GitHub 原生 Mermaid 0→1 流程图代码块")
+        mmd = m_blk.group(1)
+        if "flowchart TD" not in mmd or '{"' not in mmd:
+            fail(f"{label} 的 Mermaid 流程图缺少 flowchart TD 或菱形判断节点")
+        for req in ("Stage 1", "Stage 6", "paper_workspace/state.json", "verify_refs.py", "profile_data.py", "render_chart.py", "docx_audit.py"):
+            if req not in mmd:
+                fail(f"{label} 的 Mermaid 流程图缺少关键节点: {req}")
 
     print(f"[OK] {len(EXPECTED_VISUALS)} 张视觉配图与 {len(EXPECTED_SHOWCASE_SVGS)} 张展示 SVG 均有效且与当前版本同步")
 

@@ -57,7 +57,7 @@ The hardest part of shipping a defense-ready thesis is never "finding another pr
 ## 6-Stage Lifecycle (Start at 0 or Jump In Anywhere)
 
 <p align="center">
-  <img src="./examples/figures/workflow_0to1_en.svg" alt="Paper OS End-to-End 0-to-1 Engineering Workflow Architecture (Jump-in router, 3 human gates, state.json bus, and 4 stdlib scripts)" width="100%">
+  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
 </p>
 
 | Stage | Entry Signal | Mutually Exclusive Reference | Zero-Dependency Script | Artifact |
@@ -70,6 +70,69 @@ The hardest part of shipping a defense-ready thesis is never "finding another pr
 | **Stage 6 · Word Final & Defense** | In-place OOXML `.docx` patching, dual verification, 10-slide defense deck & Q&A | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `final.docx` + defense kit |
 
 > Full 6-stage walkthrough with verbatim script outputs from repository demo files: [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md).
+
+### End-to-End 0→1 Engineering Flowchart (Decision Gates & Rework Loops)
+
+```mermaid
+flowchart TD
+    Start(["Start: Thesis / Paper / Patch Request"])
+    Entry{"Start from 0, or<br/>jump in mid-way?"}
+    S1["Stage 1 · Topic & Citations<br/>FINER scoping · verify_refs.py DOI / CNKI audit"]
+    G1{"Gate 1: Topic & Refs<br/>User Confirmed?"}
+    S2["Stage 2 · Outline & Narrative<br/>3-level outline · CER chain · Anti-defensive story"]
+    G2{"Gate 2: Outline & Figures<br/>User Confirmed?"}
+    S3["Stage 3 · Data & Figures<br/>profile_data.py Cronbach alpha · render_chart.py SVG"]
+    G3{"Survey QC, Sample Basis<br/>& Plot Valid?"}
+    State[("External State Machine · paper_workspace/state.json<br/>Persists RQs / key_stats / word quotas / placeholders<br/>Run /compact or start a clean chat at any stage boundary")]
+    S4["Stage 4 · Sectioned Drafting<br/>Chapter slices + 200w handoff · docx_audit.py word-count"]
+    G4{"Chapter & Total Words<br/>Within ±20% Quota?"}
+    S5["Stage 5 · Blind Review & De-AI<br/>3-role review · 18-pattern de-AI · docx_audit.py scan"]
+    G5{"Gate 3: Review & De-AI<br/>Direction Confirmed?"}
+    S6["Stage 6 · Word Final & Defense<br/>docx_audit.py patch / embed-svg · verify + audit-docx"]
+    G6{"Structure / Numbers / Refs<br/>Dual Gate PASS?"}
+    Done(["Deliver: final.docx + Audit Checklist + Defense Kit"])
+
+    Start --> Entry
+    Entry -->|"Start from 0"| S1
+    Entry -.->|"Jump in (SKILL.md 68L router · 1 stage guide)"| State
+
+    S1 --> G1
+    G1 -->|"No · Refine"| S1
+    G1 -->|"Yes · 01_topic_and_refs.md"| S2
+
+    S2 --> G2
+    G2 -->|"No · Restructure"| S2
+    G2 -->|"Yes · 02_outline_blueprint.md"| S3
+
+    S3 --> G3
+    G3 -->|"No · Clean / Replot"| S3
+    G3 -->|"Yes · Save key_stats"| State
+
+    State --> S4
+    S4 --> G4
+    G4 -->|"No · Expand / Trim"| S4
+    G4 -->|"Yes · Clean context"| S5
+
+    S5 --> G5
+    G5 -->|"No · Revise draft & re-review"| S5
+    G5 -->|"Yes · 05_review_report.md"| S6
+
+    S6 --> G6
+    G6 -->|"FAIL (exit 2) · Fix & re-verify"| S6
+    G6 -->|"PASS · Zero format loss"| Done
+
+    classDef startEnd fill:#eff6ff,stroke:#0066cc,stroke-width:1.5px,color:#1e3a8a
+    classDef stage fill:#ffffff,stroke:#3b82f6,stroke-width:1.5px,color:#0f172a
+    classDef gate fill:#fffbeb,stroke:#f59e0b,stroke-width:1.8px,color:#92400e
+    classDef stateBus fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+    classDef finish fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+
+    class Start startEnd
+    class S1,S2,S3,S4,S5,S6 stage
+    class Entry,G1,G2,G3,G4,G5,G6 gate
+    class State stateBus
+    class Done finish
+```
 
 ---
 
@@ -198,7 +261,7 @@ Every major improvement was stress-tested, reproduced with TDD tests, and docume
 - **[Issue #4](https://github.com/changhe577-svg/paper-os/issues/4)**: 4 end-to-end stage handoff gaps (`embed-svg`, `--export-dims`, Markdown→template assembly rules, `word-count` quota gate) + 4 scope & consistency refinements.
 - **[Issue #7](https://github.com/changhe577-svg/paper-os/issues/7)**: Comprehensive deep audit (**7 P0 + 30 P1 + P2 hardening**) — universal `--out` input-overwrite protection, Zip Bomb limits, SVG script/external-image sanitization, `.xlsx` 1904/`t="n"` dates, missing-sheet/hidden-sheet/merged-cell/formula handling, scale duplicate/out-of-range blocking, SPSS unbiased skewness, zero-leak PII isolation, `scatter`/`line` `clipPath` & gap breaks, expanded repo validator & SHA-pinned 6-node CI (incl. Python 3.13).
 
-Backed by **4 stdlib-only Python (≥ 3.10) scripts (sharing `_common.py`)**, **72 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase & bilingual workflow regeneration (`scripts/generate_showcase.py`).
+Backed by **4 stdlib-only Python (≥ 3.10) scripts (sharing `_common.py`)**, **72 automated regression tests**, **6-node cross-platform CI (Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12)**, and one-command showcase regeneration (`scripts/generate_showcase.py`).
 
 ---
 
@@ -328,15 +391,15 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ├── LICENSE                                          # MIT License
 ├── .claude-plugin/ | .codex-plugin/ | .cursor-plugin/
 ├── .github/workflows/validate.yml                   # 6-node CI (Ubuntu 3.10–3.13 + Win/macOS 3.12, SHA-pinned)
-├── assets/                                          # Hero banner, preserved concept artwork & community QR
+├── assets/                                          # Optimized hero/workflow banners & community QR
 ├── dist/prompt-lite.md                              # Single-file web chat paste edition
 ├── examples/
 │   ├── end-to-end-walkthrough.md                    # Full Stage 1–6 walkthrough using real repo demo files
 │   ├── data/                                        # Synthetic demo CSV / XLSX / DOCX datasets
-│   └── figures/                                     # Bilingual 0→1 workflow SVGs + 5 charts + 4 terminal cards + de-AI card
+│   └── figures/                                     # 5 SVG charts + 4 Apple-style terminal cards + de-AI card
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # Cross-platform safe installers (aligned defaults & pruning)
-│   ├── generate_showcase.py                         # One-command generator for charts, terminal cards & bilingual workflow SVGs
+│   ├── generate_showcase.py                         # One-command generator for all 5 charts & 4 terminal cards
 │   └── validate_repo.py                             # Full repo gate (budget, anchors, contracts, manifests, tests, PII)
 ├── tests/                                           # 72 stdlib-only regression & invariant tests across 6 suites
 └── skills/paper-os/

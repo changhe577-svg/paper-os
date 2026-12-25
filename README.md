@@ -59,7 +59,7 @@
 ## 六阶段全流程
 
 <p align="center">
-  <img src="./examples/figures/workflow_0to1_zh.svg" alt="Paper OS 论文从 0 到 1 工程级全流程架构图（任意阶段切入、三道人工确认门禁、state.json 状态机总线与四脚本底座）" width="100%">
+  <img src="./assets/workflow-showcase.jpg" alt="Academic Paper 0-to-1 Craft Workflow from Raw Research and Data Plots to Bound Manuscript" width="100%">
 </p>
 
 无需按部就班从头走起——Agent 会根据你的输入自动判断切入点，且**仅加载当前阶段对应的 1 份参考手册**：
@@ -74,6 +74,69 @@
 | **Stage 6 · Word 终稿与答辩** | 学校 `.docx` 模板原地精修、双验收、答辩 10 页 PPT 大纲与反制卡 | [06-docx-and-defense.md](./skills/paper-os/references/06-docx-and-defense.md) | [docx_audit.py](./skills/paper-os/scripts/docx_audit.py) + [verify_refs.py](./skills/paper-os/scripts/verify_refs.py) | `终稿.docx` + 核验清单 + 答辩反制卡 |
 
 > 完整 0→1 实跑样例（含核心脚本真实终端输出与改前/改后对比）见 [examples/end-to-end-walkthrough.md](./examples/end-to-end-walkthrough.md)。
+
+### 0→1 工程全流程图（含菱形决策门禁与返工闭环）
+
+```mermaid
+flowchart TD
+    Start(["开始：论文 / 开题 / 精修需求"])
+    Entry{"从 0 起步，还是<br/>已有材料中途切入？"}
+    S1["Stage 1 · 选题与文献<br/>FINER 聚焦 · verify_refs.py 核验 DOI / 知网导入"]
+    G1{"门禁 1：选题与文献库<br/>人工确认？"}
+    S2["Stage 2 · 大纲与论证<br/>三级骨架 · CER 论证链 · 反防御叙事"]
+    G2{"门禁 2：大纲与图表规划<br/>人工确认？"}
+    S3["Stage 3 · 数据与图表<br/>profile_data.py 质检/信度 · render_chart.py 出 SVG"]
+    G3{"问卷质检 / 口径 / 图型<br/>是否合规？"}
+    State[("外置状态机 · paper_workspace/state.json<br/>记录 RQ / key_stats / 分章配额 / 待填项<br/>阶段末可 /compact 或新开会话零包袱续跑")]
+    S4["Stage 4 · 分章撰写<br/>单章切片 + 200字衔接 · docx_audit.py word-count"]
+    G4{"各章与总字数偏差<br/>是否在 ±20% 内？"}
+    S5["Stage 5 · 盲审与去 AI<br/>3视角独立盲审 · 18类去 AI 味 · docx_audit.py scan"]
+    G5{"门禁 3：盲审修订与<br/>去 AI 方向确认？"}
+    S6["Stage 6 · Word 终稿与答辩<br/>docx_audit.py patch / embed-svg · verify + audit-docx"]
+    G6{"结构 / 数字 / 占位符 / 引用<br/>双验收是否 PASS？"}
+    Done(["交付：终稿.docx + 核验清单 + 答辩 PPT 大纲与反制卡"])
+
+    Start --> Entry
+    Entry -->|"从 0 起步"| S1
+    Entry -.->|"中途切入（SKILL.md 68行路由 · 互斥加载 1 份手册）"| State
+
+    S1 --> G1
+    G1 -->|"否 · 调整/补查"| S1
+    G1 -->|"是 · 01_topic_and_refs.md"| S2
+
+    S2 --> G2
+    G2 -->|"否 · 重构骨架"| S2
+    G2 -->|"是 · 02_outline_blueprint.md"| S3
+
+    S3 --> G3
+    G3 -->|"否 · 清洗/换图"| S3
+    G3 -->|"是 · 落盘 key_stats"| State
+
+    State --> S4
+    S4 --> G4
+    G4 -->|"否 · 扩写/精简"| S4
+    G4 -->|"是 · 独立沙箱切换"| S5
+
+    S5 --> G5
+    G5 -->|"否 · 修订正文并重审"| S5
+    G5 -->|"是 · 05_review_report.md"| S6
+
+    S6 --> G6
+    G6 -->|"FAIL（退出码 2）· 定位返工"| S6
+    G6 -->|"PASS · 零格式破坏"| Done
+
+    classDef startEnd fill:#eff6ff,stroke:#0066cc,stroke-width:1.5px,color:#1e3a8a
+    classDef stage fill:#ffffff,stroke:#3b82f6,stroke-width:1.5px,color:#0f172a
+    classDef gate fill:#fffbeb,stroke:#f59e0b,stroke-width:1.8px,color:#92400e
+    classDef stateBus fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+    classDef finish fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+
+    class Start startEnd
+    class S1,S2,S3,S4,S5,S6 stage
+    class Entry,G1,G2,G3,G4,G5,G6 gate
+    class State stateBus
+    class Done finish
+```
 
 ---
 
@@ -213,7 +276,7 @@ python skills/paper-os/scripts/render_chart.py scatter examples/data/survey_demo
 | **Round 4** | [Issue #4](https://github.com/changhe577-svg/paper-os/issues/4) | 0→1 完整本科论文模拟跑暴露 **4 个阶段衔接缺口 + 4 项细节**：`embed-svg` 矢量直入 Word、`--export-dims` 维度分直连绘图、草稿组装防重复表题规范、`word-count` 字数门禁与口径一致性标注 |
 | **Round 5** | [Issue #7](https://github.com/changhe577-svg/paper-os/issues/7) | 一次性全量深挖 **P0 × 7 + P1 × 30 + P2 批量加固**：四脚本统一 `--out` 覆写输入保护、Zip Bomb 上限、SVG `<script>`/外部引用清洗、`.xlsx` 1904/`t="n"` 日期/缺失表/隐藏表/公式/合并单元格、量表越界与重项拦截、SPSS 偏度、隐私列零泄露、`scatter`/`line` `clipPath` 与缺口断开、全量门禁与 6 节点 CI（含 Python 3.13 + Action SHA 固定） |
 
-> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖，共享 `_common.py` 安全底座）** + **72 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图与双语 0→1 流程图均可通过 `scripts/generate_showcase.py` 一键复现**。
+> 每一轮修复均坚持 **4 个纯标准库脚本（Python ≥ 3.10，零第三方依赖，共享 `_common.py` 安全底座）** + **72 项自动化单元测试** + **6 节点跨平台 CI 矩阵（Ubuntu Python 3.10 / 3.11 / 3.12 / 3.13 + Windows Python 3.12 + macOS Python 3.12）** + **所有展示图均可通过 `scripts/generate_showcase.py` 一键复现**。
 
 ---
 
@@ -355,16 +418,16 @@ python skills/paper-os/scripts/verify_refs.py check-doi 10.1038/s41586-021-03819
 ├── .github/workflows/validate.yml                   # CI 6 节点矩阵（Ubuntu 3.10–3.13 + Win/macOS 3.12，Action SHA 固定）
 ├── assets/
 │   ├── hero-banner.jpg                              # 16:9 仓库主视觉（已优化压缩）
-│   ├── workflow-showcase.jpg                        # 16:9 论文工艺概念视觉图（保留备用）
+│   ├── workflow-showcase.jpg                        # 16:9 论文工艺概念视觉图（已优化压缩）
 │   └── qq-group-qr.jpg                              # Paper OS QQ 交流群二维码
 ├── dist/prompt-lite.md                              # 网页聊天框单文件粘贴精简版
 ├── examples/
 │   ├── end-to-end-walkthrough.md                    # Stage 1–6 全链路实跑样例与真实脚本输出
 │   ├── data/                                        # 可复现模拟演示数据（CSV / XLSX / DOCX）
-│   └── figures/                                     # 双语 0→1 流程图 + 5 张科研 SVG + 4 张终端演示卡 + 去 AI 味对比图
+│   └── figures/                                     # 5 张科研矢量 SVG + 4 张苹果风终端演示卡 + 去 AI 味对比图
 ├── scripts/
 │   ├── install.ps1 | install.sh                     # 跨平台安全预览与幂等安装脚本（自动修剪备份、排除 __pycache__）
-│   ├── generate_showcase.py                         # 一键复现 5 张科研图、4 张苹果风终端卡与双语 0→1 工程流程图
+│   ├── generate_showcase.py                         # 一键复现 5 张科研图与 4 张苹果风终端演示卡
 │   └── validate_repo.py                             # 全仓门禁校验（预算、锚点、契约、清单、测试数、隐私全检）
 ├── tests/
 │   ├── test_docx_audit.py                           # docx_audit.py + patch/图表编号/占位符分级/双验收测试

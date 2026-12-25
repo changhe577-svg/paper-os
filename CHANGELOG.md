@@ -11,7 +11,7 @@
 - **`verify_refs.py` 补齐 `--style ieee`、限流并发与本地缓存**：`check-doi` 支持 6 并发保序查询（25 条 DOI @ 250ms RTT 冷拉 6.46s → 1.34s）与 7 天本地 TTL 缓存（热命中 0.019s，提速 345x）；`audit-docx` 穿透 `<w:sdt>` 支持 Zotero/Word 文献控件；修复 BibTeX 导出截断期刊缩写末尾句点。
 - **`render_chart.py` 默认安全降采样与极小量级修复**：超 5000 点散点默认确定性等步抽样（100k 散点 SVG 11.26 MB → 581 KB，降 19.8x，统计量全量精确一致，`--max-points 0` 可关闭）；修复 `[1e-12, 3e-12]` 极小跨度 `ZeroDivisionError`；热力图共享快速相关引擎。
 - **安装脚本 P0 关键修复与硬核测试门禁**：修复 `scripts/install.ps1` 在 Windows PowerShell 5.1 下 `-LiteralPath` 与 `-Include` 联用误删安装文件的严重 Bug；测试套件迁为进程内执行并新增 `tests/test_invariants.py`（6 组跨脚本属性测试）及双语流程图回归测试（总计 72 项）；`validate_repo.py` 新增文档-代码契约门禁与 `verify_refs.SCRIPT_VERSION` 版本一致性强校验。
-- **新增双语 0→1 工程级全流程架构图**：在 `scripts/generate_showcase.py` 新增确定性纯 Python 生成器（支持 `--workflow-only`），产出中英双语矢量图 `examples/figures/workflow_0to1_zh.svg` 与 `workflow_0to1_en.svg`（清晰呈现任意阶段切入路由、Stage 1–6 主链与产物、3 道不可跳过人工确认门禁、`state.json` 跨窗状态总线、4+1 零依赖脚本底座与返工闭环），同时保留既有概念视觉图 `assets/workflow-showcase.jpg`，并同步更新 `06-docx-and-defense.md` 瘦身后的实测静态指令体量。
+- **新增 GitHub 原生 Mermaid 0→1 菱形决策流程图与文档同步**：在 `README.md` / `README.en.md` 保留概念视觉图 `assets/workflow-showcase.jpg` 的基础上，新增含 7 个标准菱形判断/门禁节点、跨窗状态机 `state.json` 与返工闭环的 GitHub 原生 Mermaid 流程图，纳入 `validate_repo.py` 与单元测试强校验，并同步 `06-docx-and-defense.md` 瘦身后的实测静态指令体量。
 
 ## [3.3.1] - 2026-12-25
 
